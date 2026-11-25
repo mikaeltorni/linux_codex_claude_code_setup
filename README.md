@@ -283,10 +283,11 @@ and everything else is optional:
   links, and full plugins are linked under `~/.grok/plugins/` so skills, hooks,
   agents, and MCP definitions remain discoverable even when Claude Code is not
   selected. opencode receives the same treatment natively under
-  `~/.config/opencode/skills/` and `~/.config/opencode/plugins/`. The SSH VM
-  native skill installs by default and loads only when remote SSH deployment or
-  testing is relevant. Migrating it removes only its previous managed plugin
-  registrations and links.
+  `~/.config/opencode/skills/` and `~/.config/opencode/plugins/`. Codex receives
+  standalone skills in `~/.agents/skills/programming-prompts/` and in existing
+  account skill directories for compatibility. The default set includes SSH VM,
+  Init Project, Setup Repository Guidelines, GitHub SEO, GitHub Portfolio Scan,
+  and Worktree Cleanup. Refactoring is available through `skill-refactoring`.
 - The retired `general-programming-guidelines` prompt has been removed from
   the source catalog and installation menu.
   Agent Command Center selects independent V2 workflow, commits, worktree,
@@ -545,6 +546,8 @@ bash scripts/install_programming_plugins.sh verify
 SETUP_SOURCE_DIR="$PWD" setup-prompts install-defaults \
   --defaults "$PWD/default.json" \
   --prompts-root "$HOME/projects/programming_prompts"
+
+bash install.sh --select skill-ssh-vm,dispatch-skill-worktree-cleanup
 ```
 
 `setup-prompts` accepts these actions:
@@ -575,8 +578,10 @@ verify-retired TARGET
 All actions accept `--home`, `--defaults`, `--prompts-root`, `--marketplace-dir`,
 `--codex`, `--claude`, and `--opencode-config` path options. Repeat
 `--codex-home PATH` to target explicit accounts. Otherwise `CODEX_HOMES` selects
-legacy homes, or all existing `.codex`/`.codex-*` homes are discovered. Use `--`
-to end option parsing when a literal operand starts with a dash.
+legacy homes. With no account selection, the installer discovers `.codex` and
+existing `.codex-*` homes and registers standalone skills in the shared Codex
+directory. New Codex homes discover them there. Use `--` to end option parsing
+when a literal operand starts with a dash.
 
 Keep the source distribution available: `SETUP_SOURCE_DIR` locates its
 checkout/authentication bridge and default catalog when installed elsewhere.
@@ -588,7 +593,8 @@ used directly through `--prompts-root`.
 Only default-on catalog entries are installed by `install-defaults`.
 Dispatch skills stay on demand and never contribute global instruction bodies.
 The verifier checks installed default skill bodies across the selected Codex
-homes and Claude, Cline, Cursor, Grok, and opencode, and rejects retired generic
+homes and Claude, Cline, Cursor, Grok, and opencode. An all-home verification
+also checks the shared Codex directory. The verifier rejects retired generic
 instruction blocks. Verification and query actions do not modify those files.
 `claude-marketplace-matches` returns 1 for a different/missing registration.
 
