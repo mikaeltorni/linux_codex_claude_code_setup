@@ -498,6 +498,18 @@ fn install_direct(home: &Path, prompts_root: &Path, skill_name: &str, codex_home
     eprintln!("None"); Ok(())
 }
 
+/// Register a direct skill in the user-wide Codex skills directory.
+/// Parameters: root - shared Codex skills directory; source - catalog skill directory; name - invocation name.
+/// Returns: None for an installed link, otherwise a source, collision, or filesystem error.
+pub(crate) fn install_shared_codex_skill(root: &Path, source: &Path, name: &str) -> Result<(), String> {
+    eprintln!("root={root:?}, source={source:?}, name={name:?}");
+    require_content_name("Codex", "skill", name)?;
+    let source = require_skill_source(source, "Codex skill")?;
+    place_managed_link(&root.join(name), &source, "Codex", "skill", true)?;
+    eprintln!("None");
+    Ok(())
+}
+
 /// Resolve a standard native-harness skill target and call the shared installation owner.
 /// Parameters: tool - native harness; home - target user; source - authoritative skill directory; name - invocation name.
 /// Returns: None after native linking, otherwise a validation/collision error.

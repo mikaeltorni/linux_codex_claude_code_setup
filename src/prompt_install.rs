@@ -192,7 +192,7 @@ impl Context {
 
     /// Install one catalog selection while keeping dispatch instructions on demand.
     /// Parameters: self - source/runtime context; plugin - catalog identifier; skill - invocation name; kind - plugin, skill or dispatch-skill.
-    /// Returns: None after the complete selected installation or its first failure.
+    /// Returns: None after native registration, including shared Codex skills for an all-home install, or the first failure.
     pub(crate) fn install(&mut self, plugin: &str, skill: &str, kind: &str) -> Result<(), String> {
         eprintln!("self={self:?}, plugin={plugin:?}, skill={skill:?}, kind={kind:?}");
         require_selection(self, plugin, skill, kind)?;
@@ -200,6 +200,18 @@ impl Context {
         if kind == "plugin" {
             self.install_plugin(plugin, skill)?;
         } else {
+            let source_dir = if kind == "dispatch-skill" {
+                "dispatch-skills"
+            } else {
+                "skills"
+            };
+            if let Some(root) = &self.shared_codex_skills {
+                crate::defaults::install_shared_codex_skill(
+                    root,
+                    &self.source.join(source_dir).join(skill),
+                    skill,
+                )?;
+            }
             self.cleanup_marketplace(plugin)?;
             self.cleanup_legacy(plugin, skill)?;
             self.apply(DefaultsCommand::CleanupMigrated {
@@ -208,11 +220,6 @@ impl Context {
                 plugin_name: plugin.into(),
                 marketplace_name: self.name.clone(),
             })?;
-            let source_dir = if kind == "dispatch-skill" {
-                "dispatch-skills"
-            } else {
-                "skills"
-            };
             for home in &self.homes {
                 self.apply(DefaultsCommand::InstallDirect {
                     home: self.home.clone(),

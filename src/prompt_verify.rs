@@ -40,7 +40,7 @@ pub(crate) fn require_retired_absent(target: &Path) -> Result<(), String> {
 }
 
 impl Context {
-    /// Verify current default skill bodies and retired-instruction cleanup without mutation.
+    /// Verify default skill bodies, including any shared Codex root, and retired-instruction cleanup.
     /// Parameters: self - source/catalog and all selected runtime homes.
     /// Returns: None for matching default skills and no retired generic blocks.
     pub(crate) fn verify(&self) -> Result<(), String> {
@@ -60,6 +60,9 @@ impl Context {
                 .iter()
                 .map(|p| p.join("skills").join(skill).join("SKILL.md"))
                 .collect::<Vec<_>>();
+            if let Some(root) = &self.shared_codex_skills {
+                targets.push(root.join(skill).join("SKILL.md"));
+            }
             for root in [
                 self.home.join(".claude"),
                 self.home.join(".cline"),

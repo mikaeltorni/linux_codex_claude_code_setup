@@ -20,6 +20,7 @@ pub(crate) struct Context {
     pub(crate) name: String,
     pub(crate) repository: String,
     pub(crate) homes: Vec<PathBuf>,
+    pub(crate) shared_codex_skills: Option<PathBuf>,
     pub(crate) codex: PathBuf,
     pub(crate) claude: PathBuf,
     pub(crate) opencode: PathBuf,
@@ -79,6 +80,10 @@ impl Context {
                 }),
             defaults,
             homes: discover(&args.home, &args.homes)?,
+            shared_codex_skills: args
+                .homes
+                .is_empty()
+                .then(|| args.home.join(".agents/skills")),
             codex: args.codex.clone().unwrap_or_else(|| {
                 if require_executable(&raw).is_ok() {
                     raw
