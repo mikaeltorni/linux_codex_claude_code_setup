@@ -33,7 +33,8 @@ def test_verifier_uses_current_defaults_without_generic_source(tmp_path, defect)
         {'plugin': 'current', 'skill': 'current', 'label': 'Current', 'default': True, 'kind': 'skill'}
     ]}))
     targets = [home / suffix / 'skills/current/SKILL.md' for suffix in
-               ['.codex', '.agents', '.claude', '.cline', '.cursor', '.grok', '.config/opencode']]
+               ['.codex', '.claude', '.cline', '.cursor', '.grok', '.config/opencode']]
+    targets.insert(1, home / '.agents/skills/programming-prompts/current/SKILL.md')
     for target in targets:
         target.parent.mkdir(parents=True)
         target.write_text(source.read_text())

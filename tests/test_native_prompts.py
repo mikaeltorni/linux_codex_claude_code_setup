@@ -85,13 +85,16 @@ def test_native_prompt_defaults_repeat_and_verify_all_harnesses(tmp_path):
         assert installed.returncode == 0, installed.stderr
         verified = invoke(home, prompts, defaults, env, "verify")
         assert verified.returncode == 0, verified.stderr
-    for directory in (".agents", ".codex", ".codex-account-2", ".claude", ".cline", ".cursor", ".grok", ".config/opencode"):
+    shared = home / ".agents/skills/programming-prompts"
+    for name in ("direct", "dispatch"):
+        assert (shared / name / "SKILL.md").read_text() == f"# {name}\n"
+    for directory in (".codex", ".codex-account-2", ".claude", ".cline", ".cursor", ".grok", ".config/opencode"):
         for name in ("direct", "dispatch"):
             skill = home / directory / "skills" / name / "SKILL.md"
             assert skill.read_text() == f"# {name}\n", skill
     assert not (home / ".codex/skills/disabled").exists()
-    assert not (home / ".agents/skills/disabled").exists()
-    assert not (home / ".agents/skills/alpha").exists()
+    assert not (shared / "disabled").exists()
+    assert not (shared / "alpha").exists()
     for directory in (".cline", ".grok", ".config/opencode"):
         assert (home / directory / "plugins/alpha").is_symlink()
     for path in (home / ".codex/AGENTS.md", home / ".codex-account-2/AGENTS.md", home / ".claude/CLAUDE.md", home / ".agents/AGENTS.md", home / ".grok/AGENTS.md", home / ".config/opencode/AGENTS.md"):
@@ -102,7 +105,7 @@ def test_native_prompt_defaults_repeat_and_verify_all_harnesses(tmp_path):
     calls = [json.loads(line) for line in (home / "cli-calls").read_text().splitlines()]
     codex_installs = [c for c in calls if c[0] == "codex" and c[2] == ["plugin", "add", "alpha@sample", "--json"]]
     assert {c[1] for c in codex_installs} == {str(home / ".codex"), str(home / ".codex-account-2")}
-    missing_shared = home / ".agents/skills/dispatch"
+    missing_shared = shared / "dispatch"
     missing_shared.unlink()
     rejected = invoke(home, prompts, defaults, env, "verify")
     assert rejected.returncode != 0 and str(missing_shared) in rejected.stderr
@@ -117,7 +120,7 @@ def test_native_prompt_preserves_user_skill_at_shared_path(tmp_path):
     """
     print(f"tmp_path={tmp_path}")
     home, prompts, defaults, env = prompt_fixture(tmp_path)
-    custom = home / ".agents/skills/direct"
+    custom = home / ".agents/skills/programming-prompts/direct"
     custom.mkdir(parents=True)
     body = custom / "SKILL.md"
     body.write_text("user-authored skill")
@@ -139,9 +142,13 @@ def test_native_prompt_explicit_forms_and_rejections(tmp_path):
     for tokens in (("bad",), ("install-plugin",), ("install-skill", "direct"), ("install-dispatch", "dispatch", "dispatch", "extra")):
         result = invoke(home, prompts, defaults, env, *tokens)
         assert result.returncode != 0, tokens
+    user_skill = home / ".agents/skills/direct/SKILL.md"
+    user_skill.parent.mkdir(parents=True)
+    user_skill.write_text("user-authored skill")
     for tokens in (("install-plugin", "alpha", "alpha"), ("install-skill", "direct", "direct"), ("install-dispatch", "dispatch", "dispatch")):
         result = invoke(home, prompts, defaults, env, *tokens)
         assert result.returncode == 0, result.stderr
+    assert user_skill.read_text() == "user-authored skill"
     target = home / ".cline/skills/direct"
     target.unlink()
     target.mkdir()

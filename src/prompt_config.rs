@@ -83,7 +83,7 @@ impl Context {
             shared_codex_skills: args
                 .homes
                 .is_empty()
-                .then(|| args.home.join(".agents/skills")),
+                .then(|| args.home.join(".agents/skills/programming-prompts")),
             codex: args.codex.clone().unwrap_or_else(|| {
                 if require_executable(&raw).is_ok() {
                     raw
