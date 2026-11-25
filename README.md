@@ -676,7 +676,7 @@ The npm Codex source requires Node.js and npm, while the local Rust management t
 
 ## Contributing to the Linux CLI installer
 
-This private repository is maintained for the owner's Linux CLI setup. Keep `default.json` as the committed source of per-skill defaults, preserve unrelated settings under the target user's home, and maintain clean installation through `install.sh`. For code changes, use the documented release gate and a clean Ubuntu VM run appropriate to the changed behavior.
+Keep `default.json` as the source of per-skill defaults. Installer changes should preserve unrelated user settings and work from a clean checkout through `install.sh`. For code changes, use the documented release gate and verify the affected behavior in a clean Ubuntu VM.
 
 ## MIT license for the Linux CLI installer
 
