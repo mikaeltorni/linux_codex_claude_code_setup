@@ -45,13 +45,14 @@ fn list_matches_the_committed_catalog_twice() {
     let defaults = Path::new(env!("CARGO_MANIFEST_DIR")).join("default.json");
     let expected = "\
 commit-guidelines\tcommit\tCommit Guidelines\toff\tplugin
-init-project\tinit-project\tInit Project\toff\tskill
+init-project\tinit-project\tInit Project\ton\tskill
 linux-desktop-configuration\tlinux-configuration\tLinux Desktop Configuration\toff\tplugin
 ssh-vm\tssh-vm\tSSH VM\ton\tskill
 refactoring\trefactoring\tRefactoring\toff\tskill
-setup-repository-guidelines\tsetup-repository-guidelines\tSetup Repository Guidelines\toff\tskill
+setup-repository-guidelines\tsetup-repository-guidelines\tSetup Repository Guidelines\ton\tskill
 github-seo\tgithub-seo\tGitHub SEO (dispatch)\ton\tdispatch-skill
 github-portfolio-scan\tgithub-portfolio-scan\tGitHub Portfolio Scan (dispatch)\ton\tdispatch-skill
+worktree-cleanup\tworktree-cleanup\tWorktree Cleanup (dispatch)\ton\tdispatch-skill
 ";
     for _ in 0..2 {
         let result = run(&[

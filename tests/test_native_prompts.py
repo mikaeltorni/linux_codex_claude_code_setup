@@ -85,11 +85,13 @@ def test_native_prompt_defaults_repeat_and_verify_all_harnesses(tmp_path):
         assert installed.returncode == 0, installed.stderr
         verified = invoke(home, prompts, defaults, env, "verify")
         assert verified.returncode == 0, verified.stderr
-    for directory in (".codex", ".codex-account-2", ".claude", ".cline", ".cursor", ".grok", ".config/opencode"):
+    for directory in (".agents", ".codex", ".codex-account-2", ".claude", ".cline", ".cursor", ".grok", ".config/opencode"):
         for name in ("direct", "dispatch"):
             skill = home / directory / "skills" / name / "SKILL.md"
             assert skill.read_text() == f"# {name}\n", skill
     assert not (home / ".codex/skills/disabled").exists()
+    assert not (home / ".agents/skills/disabled").exists()
+    assert not (home / ".agents/skills/alpha").exists()
     for directory in (".cline", ".grok", ".config/opencode"):
         assert (home / directory / "plugins/alpha").is_symlink()
     for path in (home / ".codex/AGENTS.md", home / ".codex-account-2/AGENTS.md", home / ".claude/CLAUDE.md", home / ".agents/AGENTS.md", home / ".grok/AGENTS.md", home / ".config/opencode/AGENTS.md"):
@@ -100,6 +102,29 @@ def test_native_prompt_defaults_repeat_and_verify_all_harnesses(tmp_path):
     calls = [json.loads(line) for line in (home / "cli-calls").read_text().splitlines()]
     codex_installs = [c for c in calls if c[0] == "codex" and c[2] == ["plugin", "add", "alpha@sample", "--json"]]
     assert {c[1] for c in codex_installs} == {str(home / ".codex"), str(home / ".codex-account-2")}
+    missing_shared = home / ".agents/skills/dispatch"
+    missing_shared.unlink()
+    rejected = invoke(home, prompts, defaults, env, "verify")
+    assert rejected.returncode != 0 and str(missing_shared) in rejected.stderr
+    print(None)
+
+
+def test_native_prompt_preserves_user_skill_at_shared_path(tmp_path):
+    """Report a shared Codex skill collision without overwriting the custom skill.
+
+    Parameters: tmp_path - isolated source and target fixtures.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    home, prompts, defaults, env = prompt_fixture(tmp_path)
+    custom = home / ".agents/skills/direct"
+    custom.mkdir(parents=True)
+    body = custom / "SKILL.md"
+    body.write_text("user-authored skill")
+    rejected = invoke(home, prompts, defaults, env, "install-skill", "direct", "direct")
+    assert rejected.returncode != 0 and "refusing to replace unmanaged Codex skill" in rejected.stderr
+    assert body.read_text() == "user-authored skill"
+    assert not (home / ".codex/skills/direct").exists()
     print(None)
 
 
@@ -224,6 +249,15 @@ def test_native_prompt_explicit_home_selection_preserves_other_accounts(tmp_path
     assert (chosen / "skills/direct/SKILL.md").read_text() == "# direct\n"
     assert "Rules for direct." in (chosen / "AGENTS.md").read_text()
     assert not (home / ".codex/skills").exists()
-    selected = invoke(home, prompts, defaults, dict(env, CODEX_HOMES=str(chosen)), "homes")
+    assert not (home / ".agents/skills").exists()
+    scoped_env = dict(env, CODEX_HOMES=str(chosen))
+    selected = invoke(home, prompts, defaults, scoped_env, "homes")
     assert selected.returncode == 0 and selected.stdout.splitlines() == [str(chosen)]
+    installed = invoke(home, prompts, defaults, scoped_env, "install-defaults")
+    assert installed.returncode == 0, installed.stderr
+    verified = invoke(home, prompts, defaults, scoped_env, "verify")
+    assert verified.returncode == 0, verified.stderr
+    assert (chosen / "skills/dispatch/SKILL.md").read_text() == "# dispatch\n"
+    assert not (home / ".agents/skills").exists()
+    assert not (home / ".codex-account-2/skills").exists()
     print(None)

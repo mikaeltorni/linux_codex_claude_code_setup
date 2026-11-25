@@ -498,6 +498,18 @@ fn install_direct(home: &Path, prompts_root: &Path, skill_name: &str, codex_home
     eprintln!("None"); Ok(())
 }
 
+/// Register a direct skill in the user-wide Codex skills directory.
+/// Parameters: root - shared Codex skills directory; source - catalog skill directory; name - invocation name.
+/// Returns: None for an installed link, otherwise a source, collision, or filesystem error.
+pub(crate) fn install_shared_codex_skill(root: &Path, source: &Path, name: &str) -> Result<(), String> {
+    eprintln!("root={root:?}, source={source:?}, name={name:?}");
+    require_content_name("Codex", "skill", name)?;
+    let source = require_skill_source(source, "Codex skill")?;
+    place_managed_link(&root.join(name), &source, "Codex", "skill", true)?;
+    eprintln!("None");
+    Ok(())
+}
+
 /// Resolve a standard native-harness skill target and call the shared installation owner.
 /// Parameters: tool - native harness; home - target user; source - authoritative skill directory; name - invocation name.
 /// Returns: None after native linking, otherwise a validation/collision error.
@@ -643,12 +655,17 @@ pub(crate) fn merge_grok(target: &Path, name: &str, model_id: &str, base_url: &s
     Ok(())
 }
 
+/// Link native content while preserving user-managed paths.
+/// Parameters: target - native link path; source - canonical content directory; tool - harness label; noun - content label; same_root - whether replacements must share a checkout.
+/// Returns: None for a current or installed link, otherwise a collision or filesystem error.
 fn place_managed_link(target: &Path, source: &Path, tool: &str, noun: &str, same_root: bool) -> Result<(), String> {
+    eprintln!("target={target:?}, source={source:?}, tool={tool:?}, noun={noun:?}, same_root={same_root}");
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     if target.is_symlink() {
         if link_target(target).as_deref() == Some(source) {
+            eprintln!("None");
             return Ok(());
         }
         let old = link_target(target);
@@ -669,6 +686,7 @@ fn place_managed_link(target: &Path, source: &Path, tool: &str, noun: &str, same
     if !target.exists() {
         std::os::unix::fs::symlink(source, target).map_err(|error| error.to_string())?;
     }
+    eprintln!("None");
     Ok(())
 }
 

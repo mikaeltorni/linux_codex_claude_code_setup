@@ -136,7 +136,7 @@ def test_committed_defaults_cover_every_prompt_plugin() -> None:
         for entry in defaults["plugins"]
         if entry.get("kind") == "dispatch-skill"
     }
-    assert dispatch_on == {"github-seo", "github-portfolio-scan"}
+    assert dispatch_on == {"github-seo", "github-portfolio-scan", "worktree-cleanup"}
     print(None)
 
 
@@ -264,15 +264,12 @@ def test_setup_exposes_only_cli_configuration_and_prompt_components() -> None:
     assert "codex_wrapper" not in states
     assert "global_instructions" not in states
     assert "qwen3_8_27b_model" not in states
-    # The SSH VM plugin is installed by default as a native skill without a
-    # global instruction block. The other optional prompts remain opt-in.
+    # Default skills are installed for on-demand use by the native harnesses.
     opt_in_prompts = {
         "agent_instances",
         "plugin-commit-guidelines",
         "plugin-linux-desktop-configuration",
-        "skill-init-project",
         "skill-refactoring",
-        "skill-setup-repository-guidelines",
     }
     for component_id, state in pairs:
         if component_id in opt_in_prompts:
@@ -280,7 +277,15 @@ def test_setup_exposes_only_cli_configuration_and_prompt_components() -> None:
         else:
             assert state == "on", f"{component_id} must stay default-on"
     assert "skill-general-programming-guidelines" not in states
-    assert states["skill-ssh-vm"] == "on"
+    for component_id in (
+        "skill-ssh-vm",
+        "skill-init-project",
+        "skill-setup-repository-guidelines",
+        "dispatch-skill-github-seo",
+        "dispatch-skill-github-portfolio-scan",
+        "dispatch-skill-worktree-cleanup",
+    ):
+        assert states.get(component_id) == "on", component_id
     print(None)
 
 
