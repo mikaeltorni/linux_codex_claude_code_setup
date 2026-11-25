@@ -643,12 +643,17 @@ pub(crate) fn merge_grok(target: &Path, name: &str, model_id: &str, base_url: &s
     Ok(())
 }
 
+/// Link native content while preserving user-managed paths.
+/// Parameters: target - native link path; source - canonical content directory; tool - harness label; noun - content label; same_root - whether replacements must share a checkout.
+/// Returns: None for a current or installed link, otherwise a collision or filesystem error.
 fn place_managed_link(target: &Path, source: &Path, tool: &str, noun: &str, same_root: bool) -> Result<(), String> {
+    eprintln!("target={target:?}, source={source:?}, tool={tool:?}, noun={noun:?}, same_root={same_root}");
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     if target.is_symlink() {
         if link_target(target).as_deref() == Some(source) {
+            eprintln!("None");
             return Ok(());
         }
         let old = link_target(target);
@@ -669,6 +674,7 @@ fn place_managed_link(target: &Path, source: &Path, tool: &str, noun: &str, same
     if !target.exists() {
         std::os::unix::fs::symlink(source, target).map_err(|error| error.to_string())?;
     }
+    eprintln!("None");
     Ok(())
 }
 
