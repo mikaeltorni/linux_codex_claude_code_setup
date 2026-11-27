@@ -469,3 +469,77 @@ fn capture_git_branch(fork: &Path) -> String {
     println!("{result:?}");
     result
 }
+
+#[test]
+/// Publish both native executables from absolute and workspace-relative Cargo targets.
+/// Parameters: none.
+/// Returns: None.
+fn codex_uses_configured_cargo_target_directory() {
+    println!("parameters=none");
+    for label in ["absolute", "relative"] {
+        let (root, home, fork, path) = fixture(label);
+        let workspace = fork.join("codex-rs");
+        let target = if label == "absolute" {
+            root.join("shared build directory")
+        } else {
+            PathBuf::from("custom build directory")
+        };
+        fs::create_dir_all(workspace.join("code-mode-host")).unwrap();
+        fs::write(
+            workspace.join("code-mode-host/Cargo.toml"),
+            "[package]\nname='codex-code-mode-host'\nversion='0.1.0'\n",
+        )
+        .unwrap();
+        fs::write(
+            fork.join(".gitignore"),
+            "codex-rs/target/\ncodex-rs/custom build directory/\n",
+        )
+        .unwrap();
+        for args in [
+            vec!["add", "."],
+            vec!["-c", "user.name=test", "-c", "user.email=test@example.invalid",
+                 "commit", "-qm", "Code Mode fixture"],
+        ] {
+            assert!(Command::new("git")
+                .current_dir(&fork)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        }
+        let cargo = root.join("tools/cargo");
+        let original = fs::read_to_string(&cargo).unwrap();
+        executable(
+            &cargo,
+            &original.replace("target/release", r#""${CARGO_TARGET_DIR:?}/release""#),
+        );
+        let prefix = home.join(".local/share/linux_codex_claude_code_setup/npm");
+        for _ in 0..2 {
+            let result = Command::new(env!("CARGO_BIN_EXE_setup-install"))
+                .env("HOME", &home)
+                .env_remove("SUDO_USER")
+                .env("PATH", &path)
+                .env("CODEX_FORK_DIR", &fork)
+                .env("CARGO_TARGET_DIR", &target)
+                .env("SETUP_SOURCE_DIR", env!("CARGO_MANIFEST_DIR"))
+                .args(["--barebones", "--select", "codex_cli"])
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{label}: {result:?}");
+        }
+        for (source, installed) in [
+            ("codex", "codex-native"),
+            ("codex-code-mode-host", "codex-code-mode-host"),
+        ] {
+            let built = workspace.join(&target).join("release").join(source);
+            assert!(
+                fs::read(built).unwrap() == fs::read(prefix.join("bin").join(installed)).unwrap(),
+                "{label}: wrong installed bytes for {installed}"
+            );
+        }
+        assert!(!workspace.join("target").exists());
+        assert_eq!(fs::read_to_string(home.join("builds")).unwrap().lines().count(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+    println!("None");
+}

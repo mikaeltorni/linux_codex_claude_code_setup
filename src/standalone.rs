@@ -328,13 +328,14 @@ fn install_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
         || crate::preferences::require_runtime(&raw).is_err()
         || needs_host && require_executable(&prefix.join("bin/codex-code-mode-host")).is_err()
     {
+        let workspace = source.join("codex-rs");
         let mut build = Command::new("cargo");
         if needs_host {
             require_tools(&["python3"])?;
             build.envs(v8_environment(&source, home)?);
         }
         build
-            .current_dir(source.join("codex-rs"))
+            .current_dir(&workspace)
             .env("HOME", home)
             .env("STABLE_GIT_COMMIT", &revision)
             .args([
@@ -355,7 +356,8 @@ fn install_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
             ]);
         }
         run_build(&mut build)?;
-        let target = source.join("codex-rs/target/release");
+        let build_directory = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
+        let target = workspace.join(build_directory).join("release");
         require_executable(&target.join("codex"))?;
         if needs_host {
             require_executable(&target.join("codex-code-mode-host"))?;
