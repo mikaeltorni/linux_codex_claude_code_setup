@@ -449,7 +449,9 @@ selected local fork ref. That selected branch must be checked out with a clean
 `codex-rs` tree. A missing checkout is cloned from `CODEX_FORK_REPOSITORY_URL`
 (default `https://github.com/mikaeltorni/codex.git`). The builder records the
 revision, repairs missing native artifacts, and builds `codex-code-mode-host`
-when that package is present. Existing source checkouts are never switched or
+when that package is present. Set `CARGO_TARGET_DIR` to use another build
+directory for these binaries. Relative values resolve from the fork's
+`codex-rs` workspace. Existing source checkouts are never switched or
 updated automatically. The full shared installer retains its fork-build helper
 for ACC integration.
 
