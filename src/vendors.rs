@@ -4,7 +4,9 @@ use crate::components::Vendor;
 use crate::defaults::{merge_grok, merge_opencode, require_grok_config, require_opencode_config};
 use crate::npm_prefix::scratch;
 use crate::process::{capture, require_executable, require_tools};
+use std::env;
 use std::fs;
+use std::io::Read;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -257,21 +259,36 @@ fn install_official(settings: &Settings) -> Result<(), String> {
                 ])
                 .arg(&script),
         )?;
-        capture(
-            Command::new("timeout")
-                .args(["900", "bash"])
-                .arg(&script)
-                .env("HOME", &settings.home)
-                .env("OPENCODE_INSTALL_DIR", &settings.prefix)
-                .env(
-                    "PATH",
-                    format!(
-                        "{}:{}",
-                        settings.home.join(".local/bin").display(),
-                        std::env::var("PATH").unwrap_or_default()
-                    ),
-                ),
-        )?;
+        let original_path = env::var_os("PATH").unwrap_or_default();
+        let local_bin = settings.home.join(".local/bin");
+        let mut command = Command::new("timeout");
+        command.args(["900", "bash"]).arg(&script).env("HOME", &settings.home);
+        match settings.vendor {
+            Vendor::Grok => {
+                // xAI leaves public launchers alone when its native directory is on PATH.
+                let path = env::join_paths(
+                    [&settings.prefix, &local_bin]
+                        .into_iter()
+                        .cloned()
+                        .chain(env::split_paths(&original_path)),
+                )
+                .map_err(|e| e.to_string())?;
+                // This installer owns public PATH setup. Do not have xAI move
+                // its native directory to the front of Bash PATH again.
+                command
+                    .env("GROK_BIN_DIR", &settings.prefix)
+                    .env("PATH", path)
+                    .env("SHELL", "");
+            }
+            _ => {
+                let path = env::join_paths(
+                    std::iter::once(local_bin).chain(env::split_paths(&original_path)),
+                )
+                .map_err(|e| e.to_string())?;
+                command.env("OPENCODE_INSTALL_DIR", &settings.prefix).env("PATH", path);
+            }
+        }
+        capture(&mut command)?;
         Ok(())
     })();
     fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
@@ -343,6 +360,67 @@ fn install_vibe(settings: &Settings) -> Result<(), String> {
     Ok(())
 }
 
+/// Recognize the tracker-owned Grok shell launcher without executing it.
+/// Parameters: path - public launcher path to inspect.
+/// Returns: whether the launcher belongs to Agent Command Center.
+fn is_acc_grok_launcher(path: &Path) -> bool {
+    eprintln!("path={path:?}");
+    let result = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
+        && fs::File::open(path).is_ok_and(|file| {
+            let mut prefix = Vec::new();
+            file.take(4096).read_to_end(&mut prefix).is_ok()
+                && prefix.starts_with(b"#!")
+                && {
+                    let script = String::from_utf8_lossy(&prefix);
+                    script.contains("codex-agent-tracker") && script.contains("raw-launch --kind grok")
+                }
+        });
+    eprintln!("{result}");
+    result
+}
+
+/// Update native Grok before exposing it through the user's public command.
+/// Parameters: settings - validated Grok installer settings.
+/// Returns: None when the native CLI and public launcher are ready.
+fn install_grok(settings: &Settings) -> Result<(), String> {
+    eprintln!("settings={settings:?}");
+    let executable = settings.prefix.join("grok");
+    let destination = launcher(settings);
+    let tracking = is_acc_grok_launcher(&destination);
+    if !tracking {
+        require_launcher(&destination, &executable)?;
+    }
+    install_official(settings)?;
+    require_executable(&executable)?;
+    let update_args = if !settings.version.is_empty() {
+        Some(vec!["update", "--version", &settings.version])
+    } else if settings.channel == "alpha" {
+        Some(vec!["update", "--alpha"])
+    } else {
+        None
+    };
+    if let Some(args) = update_args {
+        capture(
+            Command::new("timeout")
+                .arg("300")
+                .arg(&executable)
+                .args(args)
+                .env("HOME", &settings.home)
+                .env("GROK_BIN_DIR", &settings.prefix)
+                .env("SHELL", ""),
+        )?;
+    }
+    let [name, id, url, key] = &settings.grok_model;
+    if !name.is_empty() {
+        merge_grok(&settings.config, name, id, url, key)?;
+    }
+    if !tracking {
+        link(&destination, &executable)?;
+    }
+    eprintln!("None");
+    Ok(())
+}
+
 /// Install the selected optional CLI and merge only its managed configuration.
 /// Parameters: settings - converted vendor and target configuration.
 /// Returns: None after installation, validation and persistent PATH configuration.
@@ -353,32 +431,7 @@ pub(crate) fn install(settings: &Settings) -> Result<(), String> {
     match settings.vendor {
         Vendor::Cline => install_cline(settings)?,
         Vendor::Vibe => install_vibe(settings)?,
-        Vendor::Grok => {
-            install_official(settings)?;
-            let executable = launcher(settings);
-            require_executable(&executable)?;
-            if !settings.version.is_empty() {
-                capture(
-                    Command::new("timeout")
-                        .arg("300")
-                        .arg(&executable)
-                        .args(["update", "--version", &settings.version])
-                        .env("HOME", &settings.home),
-                )?;
-            } else if settings.channel == "alpha" {
-                capture(
-                    Command::new("timeout")
-                        .arg("300")
-                        .arg(&executable)
-                        .args(["update", "--alpha"])
-                        .env("HOME", &settings.home),
-                )?;
-            }
-            let [name, id, url, key] = &settings.grok_model;
-            if !name.is_empty() {
-                merge_grok(&settings.config, name, id, url, key)?;
-            }
-        }
+        Vendor::Grok => install_grok(settings)?,
         Vendor::Opencode => {
             let raw = settings.prefix.join(&settings.command);
             require_launcher(&launcher(settings), &raw)?;
@@ -414,6 +467,7 @@ pub(crate) fn uninstall(settings: &Settings) -> Result<(), String> {
     let destination = launcher(settings);
     let raw = match settings.vendor {
         Vendor::Cline => settings.prefix.join("bin/cline"),
+        Vendor::Grok => settings.prefix.join("grok"),
         _ => settings.prefix.join(&settings.command),
     };
     if fs::read_link(&destination).ok().as_deref() == Some(&raw) {

@@ -475,6 +475,7 @@ fn install_claude(home: &Path) -> Result<(), String> {
 pub(crate) fn configure_path(home: &Path) -> Result<(), String> {
     eprintln!("home={home:?}");
     let line = "export PATH=\"$HOME/.local/bin:$PATH\"";
+    let grok_line = "export PATH=\"$HOME/.grok/bin:$PATH\"";
     for name in [".bashrc", ".profile"] {
         let path = home.join(name);
         let text = match fs::read_to_string(&path) {
@@ -482,7 +483,14 @@ pub(crate) fn configure_path(home: &Path) -> Result<(), String> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(e) => return Err(e.to_string()),
         };
-        if !text.lines().any(|saved| saved == line) {
+        // Older Grok installers could put their native directory after the
+        // managed PATH line, causing a fresh shell to bypass an ACC wrapper.
+        if !text
+            .lines()
+            .rev()
+            .find(|saved| *saved == line || *saved == grok_line)
+            .is_some_and(|saved| saved == line)
+        {
             let mut file = OpenOptions::new()
                 .create(true)
                 .append(true)
