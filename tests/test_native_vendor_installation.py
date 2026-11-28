@@ -54,13 +54,19 @@ INSTALL
 elif [[ "$request" == *x.ai* ]]; then
 cat > "$destination" <<'INSTALL'
 #!/bin/bash
-mkdir -p "$HOME/.local/bin"
-cat > "$HOME/.local/bin/grok" <<'GROK'
+set -eu
+[[ "${FAIL_GROK:-0}" == 0 ]] || exit 78
+bin_dir="${GROK_BIN_DIR:-$HOME/.grok/bin}"
+mkdir -p "$bin_dir" "$HOME/.local/bin"
+cat > "$bin_dir/grok" <<'GROK'
 #!/bin/bash
 printf 'grok %s\\n' "$*" >> "$HOME/vendor-calls"
 printf 'grok 1.2.3\\n'
 GROK
-chmod +x "$HOME/.local/bin/grok"
+chmod +x "$bin_dir/grok"
+if [[ ":$PATH:" != *":$bin_dir:"* ]]; then
+    ln -sf "$bin_dir/grok" "$HOME/.local/bin/grok"
+fi
 INSTALL
 else
   exit 95
@@ -119,6 +125,51 @@ def test_vendor_install_detect_repeat_and_uninstall(tmp_path):
     assert (config / "auth.json").read_text() == "fixture private auth"
     assert "grok update --alpha" in (home / "vendor-calls").read_text()
     assert not (home / "projects").exists()
+    print(None)
+
+
+def test_grok_reinstall_keeps_the_acc_launcher(tmp_path):
+    """Refresh the native Grok CLI without replacing its existing ACC wrapper.
+
+    Parameters: tmp_path - isolated home and simulated Grok distribution.
+    Returns: None after validating the public wrapper and native update.
+    """
+    print(f"tmp_path={tmp_path}")
+    home, env = vendor_fixture(tmp_path)
+    installed = invoke(home, env, "install", "grok_cli")
+    assert installed.returncode == 0, installed.stderr
+    launcher = home / ".local/bin/grok"
+    launcher.unlink()
+    wrapper_bytes = (
+        b'#!/bin/sh\n'
+        b'# ACC codex-agent-tracker raw-launch --kind grok fixture\n'
+        b'printf "acc\n" >> "$HOME/acc-calls"\n'
+        b'printf "tracked: "\n'
+        b'exec "$HOME/.grok/bin/grok" "$@"\n'
+    )
+    launcher.write_bytes(wrapper_bytes)
+    launcher.chmod(0o755)
+    bashrc = home / ".bashrc"
+    with bashrc.open("a") as startup:
+        startup.write('export PATH="$HOME/.grok/bin:$PATH"\n')
+    installed = invoke(home, env, "install", "grok_cli")
+    assert installed.returncode == 0, installed.stderr
+    assert not launcher.is_symlink()
+    assert launcher.read_bytes() == wrapper_bytes
+    assert not (home / "acc-calls").exists()
+    assert invoke(home, env, "detect", "grok_cli").returncode == 0
+    launched = subprocess.run([str(launcher), "--version"], env=env, capture_output=True, text=True, check=True)
+    assert launched.stdout.strip() == "tracked: grok 1.2.3"
+    resolved = subprocess.run(
+        ["bash", "--noprofile", "-c", '. "$HOME/.bashrc"; command -v grok'],
+        env=env, capture_output=True, text=True, check=True,
+    )
+    assert resolved.stdout.strip() == str(launcher)
+    assert (home / "vendor-calls").read_text().count("grok update --alpha\n") == 2
+    failed = invoke(home, dict(env, FAIL_GROK="1"), "install", "grok_cli")
+    assert failed.returncode != 0
+    assert launcher.read_bytes() == wrapper_bytes
+    assert invoke(home, env, "detect", "grok_cli").returncode == 0
     print(None)
 
 
