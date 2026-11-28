@@ -231,7 +231,10 @@ and everything else is optional:
   belongs to Agent Command Center.
 - `grok_cli` — runs xAI's official `https://x.ai/cli/install.sh` installer,
   then promotes the binary to Grok's **alpha** release channel (`grok update
-  --alpha`) so clean installs track pre-stable builds. Override
+  --alpha`) so clean installs track pre-stable builds. It updates the native
+  CLI in `~/.grok/bin` and links the public command in `~/.local/bin`. A
+  reinstall keeps an existing Agent Command Center Grok wrapper in place.
+  Override
   `GROK_INSTALL_URL`, `GROK_COMMAND`, `GROK_HOME`, `GROK_CHANNEL` (`alpha` or
   `stable`, default `alpha`), `GROK_VERSION` (pin a specific build, e.g.
   `0.2.92`), or `GROK_API_KEY_ENV`; set `GROK_MODEL_NAME`, `GROK_MODEL_ID`, and
