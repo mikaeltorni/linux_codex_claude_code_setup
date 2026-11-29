@@ -240,14 +240,14 @@ pub fn launch(kind: Kind, home: &Path, arguments: &[OsString]) -> Result<(), Str
         path.push(":");
         path.push(std::env::var_os("PATH").unwrap_or_default());
         command.env("PATH", path);
+        // The launcher starts LM Studio and supplies the installed model.
         command.args([
-            "--oss",
-            "--local-provider",
-            &runtime.provider,
+            "-c",
+            &format!("model_provider={}", toml::Value::String(runtime.provider)),
             "--profile",
             "qwen",
-            "-m",
-            &runtime.model,
+            "-c",
+            &format!("model={}", toml::Value::String(runtime.model)),
             "-c",
             &format!("model_reasoning_effort={}", runtime.effort),
             "--disable",

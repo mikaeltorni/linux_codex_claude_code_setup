@@ -80,12 +80,44 @@ def test_native_providers_install_repeat_launch_and_preserve_user_state(tmp_path
         data = json.loads(launched.stdout)
         assert data["home"] == str(cfg)
         assert data["args"][-2:] == ["resume", "a b"]
-        assert model in data["args"]
-        if kind == "openrouter": assert data["has_key"]
+        if kind == "qwen":
+            assert f'model="{model}"' in data["args"]
+        else:
+            assert model in data["args"]
+            assert data["has_key"]
         removed = invoke(home, env, "uninstall", kind)
         assert removed.returncode == 0, removed.stderr
         assert (cfg / "config.toml").exists()
         assert invoke(home, env, "detect", kind).returncode == 1
+    print(None)
+
+
+
+def test_standalone_qwen_exec_keeps_the_configured_local_model(tmp_path):
+    """Launch a small local model through the installed standalone alias.
+
+    Parameters: tmp_path - isolated home and model configuration.
+    Returns: None after verifying provider, model, and original exec arguments.
+    """
+    print(f"tmp_path={tmp_path}")
+    home, env = provider_fixture(tmp_path)
+    env["QWEN_CODEX_LMSTUDIO_MODEL"] = "qwen3.5-0.8b"
+    installed = invoke(home, env, "install", "qwen")
+    assert installed.returncode == 0, installed.stderr
+    for options in (["exec", "hello"], ["exec", "--model", "custom-local-model", "hello"]):
+        launched = subprocess.run(
+            [str(home / ".local/bin/qwen"), *options],
+            env=env,
+            capture_output=True,
+            text=True,
+            cwd=tmp_path,
+        )
+        assert launched.returncode == 0, launched.stderr
+        arguments = json.loads(launched.stdout)["args"]
+        assert "--oss" not in arguments, arguments
+        assert 'model_provider="lmstudio"' in arguments, arguments
+        assert 'model="qwen3.5-0.8b"' in arguments, arguments
+        assert arguments[-len(options):] == options
     print(None)
 
 
