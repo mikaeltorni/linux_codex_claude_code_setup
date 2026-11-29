@@ -223,8 +223,11 @@ and everything else is optional:
   barebones `--codex-source npm` option described above.
 - `qwen_cli` — installs the local Codex (`qwen`) CLI into its isolated home
   (`~/.codex-qwen`) using the managed runtime from main
-  `codex`, and puts a plain `qwen` launcher on `PATH`. Tracking-aware `qa`
-  belongs to Agent Command Center.
+  `codex`, and puts a plain `qwen` launcher on `PATH`. Install the selected
+  model in LM Studio. Set `QWEN_CODEX_LMSTUDIO_MODEL` when installing
+  `qwen_cli` to choose its default. For a single command, run
+  `qwen exec --model MODEL "prompt"`. Agent Command Center owns the tracked
+  `qa` launcher.
 - `openrouter_cli` — installs the OpenRouter Codex (`openr`) CLI into
   `~/.codex-openrouter` using the same managed runtime as main
   `codex`, and puts a plain `openr` launcher on `PATH`. Tracking-aware `oa`
