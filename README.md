@@ -2,6 +2,8 @@
 
 This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
 
+Skill and plugin components fetch the [Programming Prompts source](https://github.com/mikaeltorni/programming_prompts) when needed and reuse an existing checkout. The default Codex source build uses the [Codex fork](https://github.com/mikaeltorni/codex) and clones it if missing. The npm source is also available.
+
 Linux Codex and Claude Code Setup is a Linux CLI installer for developers who need isolated accounts, selectable Codex sources, and programming-prompts plugins.
 
 It installs and configures vendor CLIs on Linux, with optional Cline, Grok, opencode, and Mistral Vibe components. This repository is part of `installation_scripts`, which provides the wider setup framework.
