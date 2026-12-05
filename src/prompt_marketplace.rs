@@ -3,15 +3,23 @@ use crate::defaults::Command as DefaultsCommand;
 use crate::process::require_executable;
 use crate::prompt_config::Context;
 use crate::setup_json::{contains, marketplace_root};
+use std::fs::DirBuilder;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
 impl Context {
-    /// Register the generated catalog once per Codex home in this invocation.
+    /// Create a missing Codex home and register its catalog once per invocation.
     /// Parameters: self - marketplace context and readiness cache; home - converted account home.
     /// Returns: None after the native registration command succeeds.
     pub(crate) fn prepare_codex(&mut self, home: &Path) -> Result<(), String> {
         eprintln!("self={self:?}, home={home:?}");
         if !self.codex_ready.contains(home) {
+            require_executable(&self.codex)?;
+            DirBuilder::new()
+                .mode(0o700)
+                .recursive(true)
+                .create(home)
+                .map_err(|error| format!("create Codex home {}: {error}", home.display()))?;
             let state = self.query(
                 true,
                 Some(home),
@@ -107,13 +115,16 @@ impl Context {
         Ok(())
     }
 
-    /// Remove only exact retired selectors, querying each independent product/account.
+    /// Remove exact retired selectors from existing Codex homes and Claude.
     /// Parameters: self - configured target CLIs and account homes; selector - exact installed selector.
     /// Returns: None after removals, or a native query/removal failure.
     fn remove_selector(&self, selector: &str) -> Result<(), String> {
         eprintln!("self={self:?}, selector={selector:?}");
         if require_executable(&self.codex).is_ok() {
             for home in &self.homes {
+                if !home.try_exists().map_err(|error| error.to_string())? {
+                    continue;
+                }
                 let state = self.query(true, Some(home), &["plugin", "list", "--json"])?;
                 if contains("installed", "pluginId", selector, &state)?.1 {
                     self.call(true, Some(home), &["plugin", "remove", selector, "--json"])?;
