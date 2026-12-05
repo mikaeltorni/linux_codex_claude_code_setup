@@ -45,6 +45,8 @@ name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with (Path(os.environ["HOME"]) / "cli-calls").open("a") as f:
     f.write(json.dumps([name, os.environ.get("CODEX_HOME"), args])+"\\n")
+if name == "codex" and not Path(os.environ["CODEX_HOME"]).is_dir():
+    sys.exit("failed to resolve CODEX_HOME")
 if args == ["plugin", "marketplace", "list", "--json"]:
     print(json.dumps({"marketplaces":[]} if name == "codex" else []))
 elif args == ["plugin", "list", "--json"]:
@@ -128,6 +130,42 @@ def test_native_prompt_preserves_user_skill_at_shared_path(tmp_path):
     assert rejected.returncode != 0 and "refusing to replace unmanaged Codex skill" in rejected.stderr
     assert body.read_text() == "user-authored skill"
     assert not (home / ".codex/skills/direct").exists()
+    print(None)
+
+
+def test_native_prompt_install_from_missing_codex_home(tmp_path):
+    """Cover fresh Codex plugin and skill setup through the native command.
+
+    Parameters: tmp_path - isolated accounts, catalogs, and native CLI fixtures.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    cases = (
+        ("install-plugin", "alpha"),
+        ("install-skill", "direct"),
+        ("install-dispatch", "dispatch"),
+    )
+    for action, skill in cases:
+        fixture_path = tmp_path / action
+        fixture_path.mkdir()
+        home, prompts, defaults, env = prompt_fixture(fixture_path)
+        default_home = home / ".codex"
+        default_home.rmdir()
+        discovery = invoke(home, prompts, defaults, env, "homes")
+        assert discovery.returncode == 0 and str(default_home) in discovery.stdout
+        assert not default_home.exists(), action
+        cleaned = invoke(home, prompts, defaults, env, "cleanup-marketplace", skill)
+        assert cleaned.returncode == 0, (action, cleaned.stderr)
+        assert not default_home.exists(), action
+        for _attempt in range(2):
+            installed = invoke(home, prompts, defaults, env, action, skill, skill)
+            assert installed.returncode == 0, (action, installed.stderr)
+            assert default_home.is_dir(), action
+        if action == "install-plugin":
+            calls = [json.loads(line) for line in (home / "cli-calls").read_text().splitlines()]
+            assert ["codex", str(default_home), ["plugin", "add", "alpha@sample", "--json"]] in calls
+        else:
+            assert (default_home / f"skills/{skill}/SKILL.md").read_text() == f"# {skill}\n"
     print(None)
 
 
