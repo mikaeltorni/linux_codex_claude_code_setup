@@ -590,7 +590,10 @@ verify-retired TARGET
 All actions accept `--home`, `--defaults`, `--prompts-root`, `--marketplace-dir`,
 `--codex`, `--claude`, and `--opencode-config` path options. Repeat
 `--codex-home PATH` to target explicit accounts. Otherwise `CODEX_HOMES` selects
-legacy homes. With no account selection, the installer discovers `.codex` and
+legacy homes. Marketplace installation creates a missing selected Codex
+home with owner-only permissions before registering its plugins. Discovery
+and cleanup leave additional missing account paths untouched. With no account
+selection, the installer discovers `.codex` and
 existing `.codex-*` homes and registers standalone skills in the shared Codex
 directory. New Codex homes discover them there. Use `--` to end option parsing
 when a literal operand starts with a dash.
