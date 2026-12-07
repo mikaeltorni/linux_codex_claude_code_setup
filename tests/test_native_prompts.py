@@ -269,14 +269,31 @@ isc_load_helpers() {
     printf '%s\\n' "$@" > "$HOME/checkout-calls"
     printf '0\\n' >&2
   }
+  # Mirror the shared fail-closed URL gate. Parameters: url. Returns: zero when allowlisted.
+  isc_repo_url_allowed() {
+    case "$1" in https://github.com/mikaeltorni/*) return 0 ;; esac
+    return 1
+  }
   printf '0\\n' >&2
 }
 ''')
-    for repository in ("example/prompts", "company/private-prompts"):
+    calls_file = home / "checkout-calls"
+    for repository in ("mikaeltorni/programming_prompts", "mikaeltorni/other-prompts"):
+        if calls_file.exists():
+            calls_file.unlink()
         result = invoke(home, prompts, defaults, dict(env, SETUP_SOURCE_DIR=str(source), PROGRAMMING_PROMPTS_REPOSITORY=repository), "ensure")
         assert result.returncode == 0, result.stderr
-        assert (home / "checkout-calls").read_text().splitlines() == ["programming_prompts", str(prompts), f"https://github.com/{repository}.git"]
+        assert calls_file.read_text().splitlines() == ["programming_prompts", str(prompts), f"https://github.com/{repository}.git"]
+    # Fail closed: any other owner/shape is rejected before the shared helper runs.
+    for repository in ("example/prompts", "company/private-prompts", "mikaeltorni/../evil", "evil.com/x.git", ""):
+        if calls_file.exists():
+            calls_file.unlink()
+        result = invoke(home, prompts, defaults, dict(env, SETUP_SOURCE_DIR=str(source), PROGRAMMING_PROMPTS_REPOSITORY=repository), "ensure")
+        assert result.returncode != 0, (repository, result.stderr)
+        assert "not allowlisted" in result.stderr, (repository, result.stderr)
+        assert not calls_file.exists(), repository
     print(None)
+
 
 
 def test_native_prompt_explicit_home_selection_preserves_other_accounts(tmp_path):
