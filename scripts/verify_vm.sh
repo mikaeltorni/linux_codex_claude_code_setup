@@ -26,6 +26,7 @@ cmp "$vm_source_root/target/release/agent-instances" \
 for vm_directory in .codex .codex-account-2 .codex-account-3 .claude .claude-account-2; do
   test -d "$vm_test_home/$vm_directory"
 done
+test ! -e "$vm_test_home/projects/linux_agent_command_center"
 test ! -e "$vm_test_home/projects/agent_command_center"
 test ! -e "$vm_test_home/projects/programming_prompts"
 env HOME="$vm_test_home" "$vm_test_home/.local/bin/agent-instances" list
