@@ -148,6 +148,27 @@ def test_native_provider_missing_key_and_invalid_input_preserve_files(tmp_path):
     print(None)
 
 
+def test_native_provider_reads_the_canonical_status_bar_checkout(tmp_path):
+    """Prefer the renamed owner while retaining a former local checkout.
+
+    Parameters: tmp_path - isolated installation and synthetic status bar.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    home, env = provider_fixture(tmp_path)
+    env.pop("CLAUDE_CODE_STATUS_BAR_DIR", None)
+    config = home / ".codex-qwen/config.toml"
+    for owner in ("claude_code_status_bar", "linux_coding_agents_status_bar"):
+        tool = home / "projects" / owner / "target/release/status-bar-tools"
+        tool.parent.mkdir(parents=True)
+        tool.write_text(f"#!/bin/sh\nprintf '[\"{owner}\"]\\n'\n")
+        tool.chmod(0o755)
+        result = invoke(home, env, "install", "qwen")
+        assert result.returncode == 0, result.stderr
+        assert tomllib.loads(config.read_text())["tui"]["status_line"] == [owner]
+    print(None)
+
+
 def test_native_provider_waits_for_reinstall_and_can_delegate_to_acc(tmp_path):
     """Retain bounded replacement waiting and optional ACC raw-launch integration.
 
