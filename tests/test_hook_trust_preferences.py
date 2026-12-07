@@ -1,5 +1,6 @@
 """Public hook-trust preference and common Codex launcher regression checks."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,38 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 FLAG = "--dangerously-bypass-hook-trust"
+
+
+def test_hook_trust_is_opt_in_by_default(tmp_path):
+    """Without an explicit enable, launches never inject the bypass flag.
+
+    Parameters: tmp_path - isolated fake Codex installation.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    home, raw, env = fixture(tmp_path)
+    # No preferences.json exists: the committed default must be OFF.
+    launched = subprocess.run([str(raw), "hello"], env=env, capture_output=True, text=True)
+    assert launched.returncode == 0, launched.stderr
+    assert json.loads(launched.stdout)["args"] == ["hello"]
+    shown = preference(home, env, "show")
+    assert shown.returncode == 0, shown.stderr
+    assert json.loads(shown.stdout)["skip_hook_trust_confirmation"] is False, shown.stdout
+    # The component manifests default the hook-trust component to off, and the
+    # committed defaults carry no skip_hook_trust_confirmation key at all.
+    components = (ROOT / "installer/components.sh").read_text(encoding="utf-8")
+    assert '"codex_hook_trust|Skip Codex hook trust confirmation|off|' in components
+    barebones = (ROOT / "installer/barebones_components.tsv").read_text(encoding="utf-8")
+    assert "codex_hook_trust\tSkip Codex hook trust confirmation\toff\t" in barebones
+    defaults = json.loads((ROOT / "default.json").read_text(encoding="utf-8"))
+    assert "skip_hook_trust_confirmation" not in json.dumps(defaults)
+    digest = (ROOT / "installer/prompt_components.sha256").read_text(encoding="utf-8").strip()
+    assert digest == hashlib.sha256((ROOT / "default.json").read_bytes()).hexdigest()
+    # The native launcher injects the flag only after an explicit enable.
+    assert preference(home, env, "skip").returncode == 0
+    enabled = subprocess.run([str(raw), "hello"], env=env, capture_output=True, text=True)
+    assert json.loads(enabled.stdout)["args"] == [FLAG, "hello"]
+    print(None)
 
 
 def fixture(tmp_path):

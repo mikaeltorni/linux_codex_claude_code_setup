@@ -106,7 +106,8 @@ pub fn parse(args: &[String], home: PathBuf) -> Result<InstallArgs, String> {
     eprintln!("args={args:?}, home={home:?}");
     let mut result = InstallArgs {
         home,
-        action: Action::Install(vec![Component::Codex, Component::Claude, Component::HookTrust]),
+        // Hook trust is opt-in: the default barebones set does not include it.
+        action: Action::Install(vec![Component::Codex, Component::Claude]),
         codex_count: None,
         claude_count: None,
         skip_hook_trust: None,

@@ -138,7 +138,8 @@ def test_npm_switch_preserves_acc_and_failed_updates(tmp_path):
     assert invoke(env, "--codex-source", "npm").returncode == 0
     assert not (prefix / "codex-fork-revision").exists()
     assert acc.read_text() == wrapper
-    assert json.loads(launch(home, env, "codex", "prompt").stdout)["args"] == ["--dangerously-bypass-hook-trust", "prompt"]
+    # Hook trust is opt-in: without an explicit enable the flag is not injected.
+    assert json.loads(launch(home, env, "codex", "prompt").stdout)["args"] == ["prompt"]
     saved = home / ".config/linux_codex_claude_code_setup/preferences.json"
     before = saved.read_bytes()
     for mode in ["FAIL_NPM", "MISSING_BIN", "BROKEN_NPM"]:
@@ -148,6 +149,10 @@ def test_npm_switch_preserves_acc_and_failed_updates(tmp_path):
         assert saved.read_bytes() == before, mode
         assert acc.read_text() == wrapper, mode
         assert not list(prefix.parent.glob('npm.staging.*')), mode
+    # An explicit enable (the codex_hook_trust component path) turns it on.
+    changed = subprocess.run([str(home / ".local/bin/setup-preferences"), "hook-trust", "skip"], env=env, capture_output=True, text=True)
+    assert changed.returncode == 0, changed.stderr
+    assert json.loads(launch(home, env, "codex", "prompt").stdout)["args"] == ["--dangerously-bypass-hook-trust", "prompt"]
     print(None)
 
 
