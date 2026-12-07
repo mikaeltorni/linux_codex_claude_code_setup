@@ -20,6 +20,25 @@ const UV_VERSION: &str = "0.13.10";
 const UV_TARBALL_SHA256: &str =
     "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c";
 
+/// Pinned opencode release tag (published 2026-11-29). opencode is installed
+/// from this GitHub release tarball with a verified sha256; the
+/// opencode.ai/install script is no longer downloaded or executed.
+const OPENCODE_VERSION: &str = "v2.4.3";
+/// x86_64 Linux release asset of the pinned opencode tag.
+const OPENCODE_ASSET: &str = "opencode-linux-x64.tar.gz";
+/// sha256 of opencode-linux-x64.tar.gz at tag v2.4.3, matching the release's
+/// own SHA256SUMS asset.
+const OPENCODE_TARBALL_SHA256: &str =
+    "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7";
+/// Legacy opencode.ai/install URL kept as the accepted default value of
+/// OPENCODE_INSTALL_URL; any other value is rejected (the pin fails closed).
+const OPENCODE_LEGACY_INSTALL_URL: &str = "https://opencode.ai/install";
+/// Pinned Mistral Vibe tool spec (PyPI mistral-vibe 3.1.5, released 2026-11-24).
+const VIBE_TOOL_SPEC: &str = "mistral-vibe==3.1.5";
+/// Pinned Cline npm spec (cline 3.0.76 on registry.npmjs.org, published
+/// 2026-11-26; newest version published on/before 2026-11-30).
+const CLINE_PACKAGE_SPEC: &str = "cline@3.0.76";
+
 #[derive(Debug)]
 pub(crate) struct Settings {
     vendor: Vendor,
@@ -91,7 +110,7 @@ impl Settings {
                     &home.join(".config/opencode").to_string_lossy(),
                 ))
                 .join("opencode.json"),
-                setting("OPENCODE_INSTALL_URL", "https://opencode.ai/install"),
+                setting("OPENCODE_INSTALL_URL", OPENCODE_LEGACY_INSTALL_URL),
             ),
         };
         let result = Self {
@@ -140,6 +159,14 @@ fn require_settings(settings: &Settings) -> Result<(), String> {
         return Err("vendor command must be a basename".into());
     }
     crate::npm_prefix::require_prefix(&settings.prefix, &settings.home)?;
+    // The opencode download is pinned to a verified GitHub release; an
+    // OPENCODE_INSTALL_URL override would bypass that pin, so reject it.
+    if matches!(settings.vendor, Vendor::Opencode) && settings.url != OPENCODE_LEGACY_INSTALL_URL {
+        return Err(format!(
+            "OPENCODE_INSTALL_URL={:?} is not supported: opencode is installed from the pinned GitHub release {OPENCODE_VERSION} with sha256 verification",
+            settings.url
+        ));
+    }
     eprintln!("None");
     Ok(())
 }
@@ -209,7 +236,7 @@ fn install_cline(settings: &Settings) -> Result<(), String> {
     require_node(&version)?;
     let raw = settings.prefix.join("bin/cline");
     require_launcher(&launcher(settings), &raw)?;
-    crate::npm_prefix::install(&settings.prefix, "cline", &settings.home, Some("cline"))?;
+    crate::npm_prefix::install(&settings.prefix, CLINE_PACKAGE_SPEC, &settings.home, Some("cline"))?;
     link(&launcher(settings), &raw)?;
     eprintln!("None");
     Ok(())
@@ -242,11 +269,73 @@ pub(crate) fn link(destination: &Path, raw: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Run an official vendor installer from an exclusively owned downloaded file.
-/// Parameters: settings - validated Grok or opencode settings.
+/// Install the pinned opencode GitHub release with sha256 verification (fail closed).
+/// Downloads the release tarball plus its SHA256SUMS asset, requires both to
+/// match the pinned digest, extracts the binary and installs it into the
+/// managed opencode bin directory (exposed as ~/.local/bin/opencode).
+/// Parameters: settings - validated opencode settings.
+/// Returns: None after the verified binary is installed, or a verification error.
+fn install_opencode_pinned(settings: &Settings) -> Result<(), String> {
+    eprintln!("settings={settings:?}");
+    require_tools(&["curl", "sha256sum", "tar", "timeout"])?;
+    let work = scratch(
+        &settings.home.join(".cache/linux_codex_claude_code_setup"),
+        "vendor",
+    )?;
+    let result: Result<(), String> = (|| {
+        let base = format!(
+            "https://github.com/anomalyco/opencode/releases/download/{OPENCODE_VERSION}"
+        );
+        let tarball = work.join(OPENCODE_ASSET);
+        let sums = work.join("SHA256SUMS");
+        crate::integrity::download(&format!("{base}/{OPENCODE_ASSET}"), &tarball, &settings.home)?;
+        crate::integrity::download(&format!("{base}/SHA256SUMS"), &sums, &settings.home)?;
+        // The release's own checksum file must contain the pinned digest for the asset.
+        let published = fs::read_to_string(&sums).map_err(|e| e.to_string())?;
+        let line = published
+            .lines()
+            .find(|line| line.split_whitespace().nth(1) == Some(OPENCODE_ASSET))
+            .ok_or("SHA256SUMS has no entry for the pinned opencode asset")?;
+        let published = line
+            .split_whitespace()
+            .next()
+            .ok_or("empty opencode checksum line")?
+            .to_ascii_lowercase();
+        crate::integrity::verify_sha256_hex(&published, OPENCODE_TARBALL_SHA256)?;
+        crate::integrity::require_sha256(&tarball, OPENCODE_TARBALL_SHA256)?;
+        let extracted = work.join("extracted");
+        fs::create_dir(&extracted).map_err(|e| e.to_string())?;
+        capture(
+            Command::new("timeout")
+                .args(["300", "tar", "-xzf"])
+                .arg(&tarball)
+                .arg("-C")
+                .arg(&extracted)
+                .env("HOME", &settings.home),
+        )?;
+        let binary = extracted.join("opencode");
+        require_executable(&binary)?;
+        fs::create_dir_all(&settings.prefix).map_err(|e| e.to_string())?;
+        let raw = settings.prefix.join(&settings.command);
+        fs::copy(&binary, &raw).map_err(|e| e.to_string())?;
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&raw, fs::Permissions::from_mode(0o755))
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
+    eprintln!("{result:?}");
+    result
+}
+
+/// Run an official vendor installer script from an exclusively owned downloaded file.
+/// Parameters: settings - validated Grok settings (opencode uses the pinned release path).
 /// Returns: None after a successful bounded vendor installation.
 fn install_official(settings: &Settings) -> Result<(), String> {
     eprintln!("settings={settings:?}");
+    if matches!(settings.vendor, Vendor::Opencode) {
+        return install_opencode_pinned(settings);
+    }
     require_tools(&["curl", "bash", "timeout"])?;
     let work = scratch(
         &settings.home.join(".cache/linux_codex_claude_code_setup"),
@@ -383,7 +472,7 @@ fn install_vibe(settings: &Settings) -> Result<(), String> {
         let uv = ensure_uv(settings)?;
         capture(
             Command::new(uv)
-                .args(["tool", "install", "mistral-vibe"])
+                .args(["tool", "install", VIBE_TOOL_SPEC])
                 .env("HOME", &settings.home),
         )?;
         require_executable(&launcher(settings))?;
