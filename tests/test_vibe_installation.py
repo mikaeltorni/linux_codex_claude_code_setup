@@ -23,7 +23,7 @@ def test_vibe_lifecycle_preserves_user_configuration(tmp_path):
 set -eu
 printf '%s\\n' "$*" >> "$HOME/uv-calls"
 case "$*" in
-  "tool install mistral-vibe") mkdir -p "$HOME/.local/bin"; printf '#!/bin/sh\\nexit 0\\n' > "$HOME/.local/bin/vibe"; chmod +x "$HOME/.local/bin/vibe" ;;
+  "tool install mistral-vibe==3.1.5") mkdir -p "$HOME/.local/bin"; printf '#!/bin/sh\\nexit 0\\n' > "$HOME/.local/bin/vibe"; chmod +x "$HOME/.local/bin/vibe" ;;
   "tool uninstall mistral-vibe") rm -f "$HOME/.local/bin/vibe" ;;
   *) exit 1 ;;
 esac
@@ -38,12 +38,12 @@ esac
         result = subprocess.run([str(component), action, "vibe_cli", "--home", str(home)], env=env, text=True, capture_output=True)
         assert result.returncode == expected, (action, result.stderr)
     assert (config / "config.toml").read_text() == 'theme = "keep"\n'
-    assert (home / "uv-calls").read_text().splitlines() == ["tool install mistral-vibe", "tool uninstall mistral-vibe"]
+    assert (home / "uv-calls").read_text().splitlines() == ["tool install mistral-vibe==3.1.5", "tool uninstall mistral-vibe"]
     print(None)
 
 
-def test_vibe_installs_uv_on_a_clean_home(tmp_path):
-    """Bootstrap uv when no installation is available on the target PATH.
+def test_vibe_uv_bootstrap_fails_closed_on_hash_mismatch(tmp_path):
+    """A uv artifact that does not match the pinned sha256 must be rejected.
 
     Parameters: tmp_path - isolated target home and download stub.
     Returns: None.
@@ -57,23 +57,15 @@ def test_vibe_installs_uv_on_a_clean_home(tmp_path):
     curl.write_text('''#!/bin/sh
 set -eu
 while [ "$1" != -o ]; do shift; done
-cat > "$2" <<'SCRIPT'
-#!/bin/sh
-mkdir -p "$HOME/.local/bin"
-cat > "$HOME/.local/bin/uv" <<'UV'
-#!/bin/sh
-mkdir -p "$HOME/.local/bin"
-printf '#!/bin/sh\\nexit 0\\n' > "$HOME/.local/bin/vibe"
-chmod +x "$HOME/.local/bin/vibe"
-UV
-chmod +x "$HOME/.local/bin/uv"
-SCRIPT
+printf 'not the pinned uv tarball\\n' > "$2"
 ''')
     curl.chmod(0o755)
     env = {**os.environ, "HOME": str(home), "PATH": f"{tools}:/usr/bin:/bin"}
     result = subprocess.run([str(ROOT / "target/release/setup-component"), "install", "vibe_cli", "--home", str(home)], env=env, text=True, capture_output=True)
-    assert result.returncode == 0, result.stderr
-    assert (home / ".local/bin/vibe").is_file()
+    assert result.returncode != 0, result.stderr
+    assert "sha256 mismatch" in result.stderr, result.stderr
+    assert not (home / ".local/bin/uv").exists()
+    assert not (home / ".local/bin/vibe").exists()
     assert not list((home / ".local/share").glob("uv-installer.staging.*"))
     print(None)
 

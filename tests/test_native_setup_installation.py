@@ -150,11 +150,22 @@ def test_builder_bootstraps_when_no_cargo_exists(tmp_path):
     """
     print(f"tmp_path={tmp_path}")
     checkout, home, env = isolated_checkout(tmp_path)
+    rustup_pin = "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55"
     curl = tmp_path / "tools/curl"
     curl.write_text('''#!/bin/bash
+set -eu
+request="$*"
+destination=""
 while [[ $# -gt 0 ]]; do
-  if [[ "$1" == -o ]]; then
-    cat > "$2" <<'BOOTSTRAP'
+  if [[ "$1" == -o ]]; then destination="$2"; shift; fi
+  shift
+done
+case "$request" in
+  *rustup-init.sha256*)
+    printf '%s  %s\\n' "$RUSTUP_PIN" 'rustup-init' > "$destination"
+    ;;
+  *rustup-init*)
+    cat > "$destination" <<'BOOTSTRAP'
 #!/bin/bash
 mkdir -p "$CARGO_HOME/bin"
 cat > "$CARGO_HOME/bin/cargo" <<'CARGO'
@@ -164,17 +175,58 @@ cp "$FIXTURE_SOURCE"/target/release/{generate-marketplaces,generate-model-catalo
 CARGO
 chmod +x "$CARGO_HOME/bin/cargo"
 BOOTSTRAP
-    exit 0
-  fi
-  shift
-done
-exit 84
+    ;;
+  *)
+    exit 84
+    ;;
+esac
 ''')
+    # The stubbed sha256sum reports the pinned digest for the downloaded binary.
+    sha256sum = tmp_path / "tools/sha256sum"
+    sha256sum.write_text(f"#!/bin/bash\nprintf '%s  %s\\n' '{rustup_pin}' \"$1\"\n")
+    sha256sum.chmod(0o755)
+    env.update(RUSTUP_PIN=rustup_pin)
     result = shell('set -e; source "$SCRIPT_DIR/lib/setup_generators.sh"; run_as_target() { "$@"; }; build_setup_generators', env)
     assert result.returncode == 0, result.stderr
     assert (home / ".cargo/bin/cargo").exists()
     for name in NAMES:
         assert (home / ".local/bin" / name).read_bytes()[:4] == b"\x7fELF"
+    print(None)
+
+
+def test_builder_rejects_rustup_archive_hash_mismatch(tmp_path):
+    """A rustup-init whose archive checksum is not the pinned digest must fail.
+
+    Parameters: tmp_path - fresh home with a tampered rustup download stub.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    checkout, home, env = isolated_checkout(tmp_path)
+    curl = tmp_path / "tools/curl"
+    curl.write_text('''#!/bin/bash
+set -eu
+request="$*"
+destination=""
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == -o ]]; then destination="$2"; shift; fi
+  shift
+done
+case "$request" in
+  *rustup-init.sha256*)
+    printf '%s  %s\\n' '0000000000000000000000000000000000000000000000000000000000000000' 'rustup-init' > "$destination"
+    ;;
+  *rustup-init*)
+    printf '#!/bin/bash\nexit 0\n' > "$destination"
+    ;;
+  *)
+    exit 84
+    ;;
+esac
+''')
+    result = shell('set -e; source "$SCRIPT_DIR/lib/setup_generators.sh"; run_as_target() { "$@"; }; build_setup_generators', env)
+    assert result.returncode != 0, result.stderr
+    assert not (home / ".cargo/bin/cargo").exists()
+    assert not list(home.rglob("*"))
     print(None)
 
 

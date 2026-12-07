@@ -88,10 +88,21 @@ codex_fork_install_main() (
       msg "Installing Rust toolchain bootstrap for Codex fork build" >&2
       run_as_target bash -c '
         set -euo pipefail
+        # Pinned rustup 1.29.3 (tag committed 2026-11-02) from the
+        # static.rust-lang.org archive, sha256-verified before execution.
+        # Never sh.rustup.rs.
+        rustup_version="1.29.3"
+        rustup_sha256="b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55"
+        rustup_base="https://static.rust-lang.org/rustup/archive/${rustup_version}/x86_64-unknown-linux-gnu"
         installer="$(mktemp)"
-        trap "rm -f \"$installer\"" EXIT
-        curl -fsSL --retry 3 https://sh.rustup.rs -o "$installer"
-        sh "$installer" -y --no-modify-path --profile minimal
+        installer_sha="$(mktemp)"
+        trap "rm -f \"$installer\" \"$installer_sha\"" EXIT
+        curl -fsSL --retry 3 "${rustup_base}/rustup-init" -o "$installer"
+        curl -fsSL --retry 3 "${rustup_base}/rustup-init.sha256" -o "$installer_sha"
+        [ "$(cut -d" " -f1 "$installer_sha")" = "$rustup_sha256" ]
+        printf "%s  %s\n" "$rustup_sha256" "$installer" | sha256sum -c -
+        chmod 0755 "$installer"
+        "$installer" -y --default-toolchain stable --profile minimal --no-modify-path
       ' >&2 || return 1
     fi
     msg "Building Codex fork main revision ${revision:0:12} (Cargo progress follows)" >&2

@@ -94,7 +94,14 @@ install_claude_code() {
       rm -f "$claude_bin"
     fi
     if [[ ! -x "$claude_bin" ]]; then
-      curl -fsSL --max-time 300 https://claude.ai/install.sh | bash
+      # Never pipe a remote script into a shell: download the official installer
+      # to a private mktemp file, then run it with the pinned Claude Code
+      # version 2.1.333 (npm @anthropic-ai/claude-code released 2026-11-30;
+      # the script itself verifies the binary sha256 from its version manifest).
+      claude_installer="$(mktemp)"
+      curl -fsSL --max-time 300 https://claude.ai/install.sh -o "$claude_installer"
+      bash "$claude_installer" 2.1.333
+      rm -f "$claude_installer"
     fi
     [[ -x "$claude_bin" ]] || { echo "Claude Code installation failed" >&2; exit 1; }
     timeout 300 "$claude_bin" install latest ||

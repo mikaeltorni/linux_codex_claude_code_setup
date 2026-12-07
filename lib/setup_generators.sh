@@ -13,18 +13,32 @@ compile_setup_generators() {
   build_path="$TARGET_HOME/.cargo/bin:$PATH"
   if ! run_as_target env PATH="$build_path" CARGO_HOME="$TARGET_HOME/.cargo" \
       RUSTUP_HOME="$TARGET_HOME/.rustup" sh -c 'command -v cargo >/dev/null'; then
+    # Pinned rustup 1.29.3 (tag committed 2026-11-02) from the static.rust-lang.org
+    # archive, verified against its .sha256 before execution. Never sh.rustup.rs.
+    rustup_version="1.29.3"
+    rustup_sha256="b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55"
+    rustup_base="https://static.rust-lang.org/rustup/archive/${rustup_version}/x86_64-unknown-linux-gnu"
     bootstrap="$(mktemp)" || return
-    if ! curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o "$bootstrap"; then
-      rm -f "$bootstrap"
+    bootstrap_sha="$(mktemp)" || { rm -f "$bootstrap"; return; }
+    if ! curl --proto '=https' --tlsv1.2 -fsSL "${rustup_base}/rustup-init" -o "$bootstrap" \
+      || ! curl --proto '=https' --tlsv1.2 -fsSL "${rustup_base}/rustup-init.sha256" -o "$bootstrap_sha"; then
+      rm -f "$bootstrap" "$bootstrap_sha"
       return 1
     fi
-    chmod 644 "$bootstrap"
+    # The archive checksum must equal the pinned digest, and the downloaded
+    # binary must match it (fail closed on either mismatch).
+    if [ "$(cut -d' ' -f1 "$bootstrap_sha")" != "$rustup_sha256" ] \
+      || ! printf '%s  %s\n' "$rustup_sha256" "$bootstrap" | sha256sum -c - >/dev/null; then
+      rm -f "$bootstrap" "$bootstrap_sha"
+      return 1
+    fi
+    chmod 755 "$bootstrap"
     if run_as_target env CARGO_HOME="$TARGET_HOME/.cargo" RUSTUP_HOME="$TARGET_HOME/.rustup" \
-        sh "$bootstrap" -y --profile minimal --no-modify-path; then
-      rm -f "$bootstrap"
+        "$bootstrap" -y --default-toolchain stable --profile minimal --no-modify-path; then
+      rm -f "$bootstrap" "$bootstrap_sha"
     else
       status=$?
-      rm -f "$bootstrap"
+      rm -f "$bootstrap" "$bootstrap_sha"
       return "$status"
     fi
   fi
