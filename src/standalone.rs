@@ -14,6 +14,14 @@ use crate::process::{capture, run_build, require_executable, require_tools};
 pub const USAGE: &str = include_str!("../installer/barebones_help.txt");
 pub const COMPONENTS: &str = include_str!("../installer/barebones_components.tsv");
 
+/// Claude's official installer script URL. It is downloaded to a local file and
+/// executed with a pinned version argument; it is never piped into a shell.
+const CLAUDE_INSTALL_URL: &str = "https://claude.ai/install.sh";
+/// Pinned Claude Code version: npm @anthropic-ai/claude-code 2.1.333, released
+/// 2026-11-30. The installer script verifies the binary sha256 from its version
+/// manifest, so this pin is fail-closed and intentionally not env-overridable.
+const CLAUDE_CODE_VERSION: &str = "2.1.333";
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Component {
     Codex,
@@ -437,15 +445,18 @@ fn install_claude(home: &Path) -> Result<(), String> {
                         "-fsSL",
                         "--max-time",
                         "300",
-                        "https://claude.ai/install.sh",
+                        CLAUDE_INSTALL_URL,
                         "-o",
                     ])
                     .arg(&script),
             )?;
+            // Run the downloaded script file (never a pipe) with the pinned
+            // Claude Code version; the script verifies the binary sha256.
             capture(
                 Command::new("timeout")
                     .args(["600", "bash"])
                     .arg(&script)
+                    .arg(CLAUDE_CODE_VERSION)
                     .env("HOME", home),
             )?;
             Ok::<_, String>(())
