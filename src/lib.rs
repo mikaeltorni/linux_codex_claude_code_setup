@@ -12,6 +12,7 @@ pub mod setup_json;
 pub mod standalone;
 
 mod process;
+pub(crate) mod integrity;
 pub mod components;
 mod vendors;
 pub mod preferences;

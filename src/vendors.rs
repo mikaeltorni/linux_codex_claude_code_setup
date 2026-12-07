@@ -11,6 +11,15 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Pinned uv release (published 2026-11-24). uv is installed from this GitHub
+/// release tarball with a verified sha256; the astral.sh install script is
+/// never downloaded or executed. Not env-overridable: the pin fails closed.
+const UV_VERSION: &str = "0.13.10";
+/// sha256 of uv-x86_64-unknown-linux-gnu.tar.gz at tag 0.13.10, matching the
+/// release's own uv-x86_64-unknown-linux-gnu.tar.gz.sha256 asset.
+const UV_TARBALL_SHA256: &str =
+    "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c";
+
 #[derive(Debug)]
 pub(crate) struct Settings {
     vendor: Vendor,
@@ -296,7 +305,53 @@ fn install_official(settings: &Settings) -> Result<(), String> {
     result
 }
 
-/// Find uv or install its official user-local executable for a clean home.
+/// Install the pinned uv release from GitHub with sha256 verification (fail closed).
+/// Parameters: settings - target user's paths; work - owned scratch directory; destination - expected local uv binary.
+/// Returns: None after the verified binary is installed at the destination.
+fn install_pinned_uv(settings: &Settings, work: &Path, destination: &Path) -> Result<(), String> {
+    eprintln!("settings={settings:?}, work={work:?}, destination={destination:?}");
+    require_tools(&["curl", "sha256sum", "tar", "timeout"])?;
+    let base = format!(
+        "https://github.com/astral-sh/uv/releases/download/{UV_VERSION}"
+    );
+    let asset = "uv-x86_64-unknown-linux-gnu.tar.gz";
+    let tarball = work.join(asset);
+    let checksum = work.join(format!("{asset}.sha256"));
+    crate::integrity::download(&format!("{base}/{asset}"), &tarball, &settings.home)?;
+    crate::integrity::download(&format!("{base}/{asset}.sha256"), &checksum, &settings.home)?;
+    // The release's own checksum asset must agree with the pinned digest.
+    let published = fs::read_to_string(&checksum).map_err(|e| e.to_string())?;
+    let published = published
+        .split_whitespace()
+        .next()
+        .ok_or("empty uv checksum asset")?
+        .to_ascii_lowercase();
+    crate::integrity::verify_sha256_hex(&published, UV_TARBALL_SHA256)?;
+    crate::integrity::require_sha256(&tarball, UV_TARBALL_SHA256)?;
+    let extracted = work.join("extracted");
+    fs::create_dir(&extracted).map_err(|e| e.to_string())?;
+    capture(
+        Command::new("timeout")
+            .args(["120", "tar", "-xzf"])
+            .arg(&tarball)
+            .arg("-C")
+            .arg(&extracted)
+            .env("HOME", &settings.home),
+    )?;
+    let binary = extracted.join("uv-x86_64-unknown-linux-gnu").join("uv");
+    require_executable(&binary)?;
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::copy(&binary, destination).map_err(|e| e.to_string())?;
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(destination, fs::Permissions::from_mode(0o755))
+        .map_err(|e| e.to_string())?;
+    eprintln!("None");
+    Ok(())
+}
+
+/// Find uv or install the pinned user-local release for a clean home.
 /// Parameters: settings - target user's paths.
 /// Returns: uv executable path or an installation error.
 fn ensure_uv(settings: &Settings) -> Result<PathBuf, String> {
@@ -310,31 +365,8 @@ fn ensure_uv(settings: &Settings) -> Result<PathBuf, String> {
         eprintln!("{path:?}");
         return Ok(path);
     }
-    require_tools(&["curl", "sh", "timeout"])?;
     let directory = scratch(&settings.home.join(".local/share"), "uv-installer")?;
-    let script = directory.join("install.sh");
-    let result = capture(
-        Command::new("curl")
-            .args([
-                "-fsSL",
-                "--max-time",
-                "300",
-                "https://astral.sh/uv/install.sh",
-                "-o",
-            ])
-            .arg(&script)
-            .env("HOME", &settings.home),
-    )
-    .and_then(|_| {
-        capture(
-            Command::new("timeout")
-                .arg("300")
-                .arg("sh")
-                .arg(&script)
-                .env("HOME", &settings.home)
-                .env("UV_NO_MODIFY_PATH", "1"),
-        )
-    });
+    let result = install_pinned_uv(settings, &directory, &local);
     let _ = fs::remove_dir_all(&directory);
     result?;
     require_executable(&local)?;
