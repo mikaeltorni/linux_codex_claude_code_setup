@@ -169,7 +169,7 @@ run_provider_owner() {
     OPENROUTER_CODEX_HOME="${OPENROUTER_CODEX_HOME:-$TARGET_HOME/.codex-openrouter}" \
     OPENROUTER_CODEX_NPM_PREFIX="${OPENROUTER_CODEX_NPM_PREFIX:-$TARGET_HOME/.local/codex-openrouter}" \
     OPENROUTER_CODEX_MODEL="${OPENROUTER_CODEX_MODEL:-stealth/ox-alpha}" \
-    CLAUDE_CODE_STATUS_BAR_DIR="${CLAUDE_CODE_STATUS_BAR_DIR:-$TARGET_HOME/projects/claude_code_status_bar}" \
+    CLAUDE_CODE_STATUS_BAR_DIR="${CLAUDE_CODE_STATUS_BAR_DIR:-}" \
     "$bin" "$@" --home "$TARGET_HOME" || status=$?
   printf '%s\n' "$status" >&2
   return "$status"

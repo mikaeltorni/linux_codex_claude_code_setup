@@ -68,14 +68,14 @@ pub(crate) fn settings(kind: Kind, home: &Path) -> Result<Settings, String> {
     let source = std::env::var_os("SETUP_SOURCE_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join("projects/linux_codex_claude_code_setup"));
-    let acc_env = home.join("projects/agent_command_center/.env");
-    let env_file = if acc_env.is_file() {
-        acc_env
-    } else if source.join(".env").is_file() {
-        source.join(".env")
-    } else {
-        home.join(".config/openrouter.env")
-    };
+    let env_file = [
+        home.join("projects/linux_agent_command_center/.env"),
+        home.join("projects/agent_command_center/.env"),
+        source.join(".env"),
+    ]
+    .into_iter()
+    .find(|path| path.is_file())
+    .unwrap_or_else(|| home.join(".config/openrouter.env"));
     let result = Settings {
         kind,
         home: home.into(),
@@ -177,20 +177,35 @@ pub(crate) fn merge(saved: &mut toml::Value, managed: toml::Value) {
 /// Returns: native TOML status-line array.
 pub(crate) fn status_line(settings: &Settings) -> Result<toml::Value, String> {
     eprintln!("settings={settings:?}");
-    let root = std::env::var_os("CLAUDE_CODE_STATUS_BAR_DIR")
+    let override_root = std::env::var_os("CLAUDE_CODE_STATUS_BAR_DIR")
+        .filter(|value| !value.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| settings.home.join("projects/claude_code_status_bar"));
+        .map(|path| vec![path]);
+    let roots = override_root.unwrap_or_else(|| {
+        vec![
+            settings
+                .home
+                .join("projects/linux_coding_agents_status_bar"),
+            settings.home.join("projects/claude_code_status_bar"),
+        ]
+    });
     let kind = if settings.kind == Kind::Qwen {
         "qwen"
     } else {
         "openrouter"
     };
     let mut fields = String::from("[\"model-with-reasoning\",\"current-dir\",\"context-remaining\",\"branch-changes\",\"used-tokens\",\"total-input-tokens\",\"total-output-tokens\"]");
-    for candidate in [
-        root.join("target/release/status-bar-tools"),
-        root.join("dist/status-bar-tools"),
-        settings.home.join(".local/bin/status-bar-tools"),
-    ] {
+    let installed = settings.home.join(".local/bin/status-bar-tools");
+    for candidate in roots
+        .into_iter()
+        .flat_map(|root| {
+            [
+                root.join("target/release/status-bar-tools"),
+                root.join("dist/status-bar-tools"),
+            ]
+        })
+        .chain([installed])
+    {
         if require_executable(&candidate).is_ok() {
             if let Ok(output) = capture(
                 Command::new(candidate)
