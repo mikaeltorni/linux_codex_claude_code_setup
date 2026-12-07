@@ -17,6 +17,12 @@ pub const COMPONENTS: &str = include_str!("../installer/barebones_components.tsv
 /// Claude's official installer script URL. It is downloaded to a local file and
 /// executed with a pinned version argument; it is never piped into a shell.
 const CLAUDE_INSTALL_URL: &str = "https://claude.ai/install.sh";
+/// Pinned sha256 of the official https://claude.ai/install.sh script bytes
+/// (verified live 2026-12-07). The downloaded installer must match this digest
+/// before it is executed; any mismatch refuses the install (fail closed). Plain
+/// constant: never read from the environment, so no env override can weaken it.
+const CLAUDE_INSTALL_SCRIPT_SHA256: &str =
+    "2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44";
 /// Pinned Claude Code version: npm @anthropic-ai/claude-code 2.1.333, released
 /// 2026-11-30. The installer script verifies the binary sha256 from its version
 /// manifest, so this pin is fail-closed and intentionally not env-overridable.
@@ -428,7 +434,7 @@ fn v8_environment(source: &Path, home: &Path) -> Result<BTreeMap<String, String>
 /// Returns: None after the target command is available, or the vendor failure.
 fn install_claude(home: &Path) -> Result<(), String> {
     eprintln!("home={home:?}");
-    require_tools(&["curl", "bash", "timeout"])?;
+    require_tools(&["curl", "bash", "sha256sum", "timeout"])?;
     let launcher = home.join(".local/bin/claude");
     if !launcher.exists() {
         let script = home.join(format!(
@@ -451,6 +457,9 @@ fn install_claude(home: &Path) -> Result<(), String> {
                     ])
                     .arg(&script),
             )?;
+            // Fail closed: the downloaded installer must match the pinned
+            // sha256 before it runs.
+            crate::integrity::require_sha256(&script, CLAUDE_INSTALL_SCRIPT_SHA256)?;
             // Run the downloaded script file (never a pipe) with the pinned
             // Claude Code version; the script verifies the binary sha256.
             capture(
@@ -602,12 +611,16 @@ mod tests {
     use super::*;
 
     #[test]
-    /// The Claude installer URL and pinned version are present and fixed.
+    /// The Claude installer URL, script sha256 pin and pinned version are fixed.
     /// Parameters: none.
     /// Returns: None.
     fn claude_install_pin_is_present() {
         println!("parameters=none");
         assert_eq!(CLAUDE_INSTALL_URL, "https://claude.ai/install.sh");
+        assert_eq!(
+            CLAUDE_INSTALL_SCRIPT_SHA256,
+            "2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44"
+        );
         assert_eq!(CLAUDE_CODE_VERSION, "2.1.333");
         println!("None");
     }

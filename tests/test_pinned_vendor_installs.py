@@ -31,6 +31,7 @@ UV_SHA256 = "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c"
 OPENCODE_SHA256 = "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
 RUSTUP_SHA256 = "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55"
 GROK_SCRIPT_SHA256 = "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619"
+CLAUDE_SCRIPT_SHA256 = "2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44"
 
 
 def test_no_remote_script_pipes_remain_in_install_paths() -> None:
@@ -88,10 +89,15 @@ def test_pinned_version_constants_are_present() -> None:
     standalone = (ROOT / "src/standalone.rs").read_text(encoding="utf-8")
     assert '"https://claude.ai/install.sh"' in standalone
     assert '"2.1.333"' in standalone
+    assert CLAUDE_SCRIPT_SHA256 in standalone
+    assert "require_sha256" in standalone
     cli = (ROOT / "lib/cli_installation.sh").read_text(encoding="utf-8")
     assert "mktemp" in cli
     assert 'https://claude.ai/install.sh -o "$claude_installer"' in cli
     assert 'bash "$claude_installer" 2.1.333' in cli
+    assert f"CLAUDE_INSTALL_SCRIPT_SHA256={CLAUDE_SCRIPT_SHA256}" in cli
+    assert 'sha256sum "$claude_installer"' in cli
+    assert "sha256 mismatch" in cli
     for relative in (
         "scripts/bootstrap_native.sh",
         "lib/setup_generators.sh",

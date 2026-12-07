@@ -77,6 +77,7 @@ set -eu
 while [[ $# -gt 0 ]]; do
   if [[ "$1" == -o ]]; then
     cat > "$2" <<'INSTALL'
+# pinned-claude-installer
 #!/bin/bash
 printf '%s\n' "$*" >> "$HOME/claude-installer-args"
 mkdir -p "$HOME/.local/bin"
@@ -88,6 +89,20 @@ INSTALL
   shift
 done
 exit 93
+"#,
+    );
+    // Report the pinned claude.ai/install.sh digest for the marked fixture
+    // download; delegate every other file to the real coreutils sha256sum so
+    // tampered content genuinely fails the pin.
+    executable(
+        &tools.join("sha256sum"),
+        r#"#!/bin/bash
+set -eu
+if [[ -f "${1:-}" ]] && grep -q 'pinned-claude-installer' "$1"; then
+  printf '%s  %s\n' '2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44' "$1"
+else
+  exec /usr/bin/sha256sum "$@"
+fi
 "#,
     );
     let path = format!("{}:{}", tools.display(), std::env::var("PATH").unwrap());
@@ -175,6 +190,45 @@ fn claude_only_install_is_standalone_and_repeatable() {
             )
         );
     }
+    fs::remove_dir_all(root).unwrap();
+    println!("None");
+}
+
+#[test]
+/// A downloaded claude.ai/install.sh that fails the pinned sha256 is never executed.
+/// Parameters: none.
+/// Returns: None.
+fn claude_install_rejects_a_script_hash_mismatch() {
+    println!("parameters=none");
+    let (root, home, fork, path) = fixture("claude-tampered");
+    // Replace the download stub with one that serves unmarked (tampered) bytes,
+    // so the fixture sha256sum reports the real digest and the pin must fail.
+    executable(
+        &root.join("tools/curl"),
+        r#"#!/bin/bash
+set -eu
+[[ "$*" == *https://claude.ai/install.sh* ]] || exit 92
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == -o ]]; then
+    printf 'tampered installer\n' > "$2"
+    exit 0
+  fi
+  shift
+done
+exit 93
+"#,
+    );
+    let result = run(
+        &home,
+        &fork,
+        &path,
+        &["--barebones", "--select", "claude_code"],
+    );
+    assert!(!result.status.success(), "{result:?}");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("sha256 mismatch"), "{stderr}");
+    assert!(!home.join("claude-installer-args").exists());
+    assert!(!home.join(".local/bin/claude").exists());
     fs::remove_dir_all(root).unwrap();
     println!("None");
 }
