@@ -86,3 +86,81 @@ pub(crate) fn download(url: &str, destination: &Path, home: &Path) -> Result<(),
     eprintln!("None");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// sha256 of the exact bytes "hello\n" (verified with coreutils sha256sum).
+    const HELLO_SHA256: &str =
+        "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03";
+
+    #[test]
+    /// Accept a digest that matches the pin, normalizing case and whitespace.
+    /// Parameters: none.
+    /// Returns: None.
+    fn verify_sha256_hex_accepts_a_matching_digest() {
+        println!("parameters=none");
+        assert!(verify_sha256_hex(HELLO_SHA256, HELLO_SHA256).is_ok());
+        assert!(verify_sha256_hex(HELLO_SHA256, &HELLO_SHA256.to_uppercase()).is_ok());
+        assert!(verify_sha256_hex(&format!("  {HELLO_SHA256}  "), HELLO_SHA256).is_ok());
+        println!("None");
+    }
+
+    #[test]
+    /// Reject a digest that does not match the pin.
+    /// Parameters: none.
+    /// Returns: None.
+    fn verify_sha256_hex_rejects_mismatch() {
+        println!("parameters=none");
+        let wrong = "0".repeat(64);
+        let result = verify_sha256_hex(HELLO_SHA256, &wrong);
+        assert!(result.is_err(), "{result:?}");
+        assert!(result.unwrap_err().contains("sha256 mismatch"));
+        println!("None");
+    }
+
+    #[test]
+    /// Fail closed on empty or malformed pinned digests.
+    /// Parameters: none.
+    /// Returns: None.
+    fn verify_sha256_hex_fails_closed_on_bad_pin() {
+        println!("parameters=none");
+        for bad in [
+            "",
+            "   ",
+            "abc",
+            &"0".repeat(63),
+            &"0".repeat(65),
+            &"g".repeat(64),
+        ] {
+            let result = verify_sha256_hex(HELLO_SHA256, bad);
+            assert!(result.is_err(), "pin {bad:?} must be rejected: {result:?}");
+        }
+        println!("None");
+    }
+
+    #[test]
+    /// Verify a real file end to end and reject mismatch/empty pins.
+    /// Parameters: none.
+    /// Returns: None.
+    fn require_sha256_verifies_and_rejects_a_real_file() {
+        println!("parameters=none");
+        let dir = std::env::temp_dir().join(format!("integrity-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("hello.txt");
+        fs::write(&file, "hello\n").unwrap();
+        let actual = sha256_hex(&file).unwrap();
+        assert_eq!(actual, HELLO_SHA256);
+        assert!(require_sha256(&file, &actual).is_ok());
+        let wrong = require_sha256(&file, &"0".repeat(64));
+        assert!(wrong.is_err(), "{wrong:?}");
+        // An empty pin fails closed before any external tool runs.
+        let empty = require_sha256(&file, "");
+        assert!(empty.is_err(), "{empty:?}");
+        fs::remove_dir_all(&dir).unwrap();
+        println!("None");
+    }
+}

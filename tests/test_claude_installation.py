@@ -43,10 +43,16 @@ exit 99
     _write_executable(
         fake_bin / "curl",
         """#!/usr/bin/env bash
-cat <<'INSTALLER'
+destination=""
+while [[ $# -gt 0 ]]; do
+  if [[ "$1" == -o ]]; then destination="$2"; shift; fi
+  shift
+done
+cat >"$destination" <<'INSTALLER'
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/claude/versions"
+printf '%s\\n' "$*" >>"$HOME/claude-installer-args"
 cat >"$HOME/.local/share/claude/versions/test-version" <<'CLAUDE'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$CLAUDE_SANDBOX_LOG"
@@ -82,6 +88,9 @@ install_claude_code
     claude_link = target_home / ".local/bin/claude"
     assert claude_link.exists()
     assert not external_log.exists(), "installer invoked Claude outside TARGET_HOME"
+    assert (target_home / "claude-installer-args").read_text(encoding="utf-8").splitlines() == [
+        "2.1.333"
+    ], "the downloaded installer must run with the pinned version, never piped"
     assert sandbox_log.read_text(encoding="utf-8").splitlines() == [
         "install latest",
         "update",

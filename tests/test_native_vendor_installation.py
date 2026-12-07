@@ -19,8 +19,22 @@ def vendor_fixture(tmp_path):
     tools = tmp_path / "tools"
     home.mkdir()
     tools.mkdir()
+    # Fixture tarball standing in for the pinned opencode v2.4.3 release asset;
+    # the stubbed sha256sum below reports the pinned digest for it.
+    payload = tmp_path / "opencode-payload"
+    payload.mkdir()
+    opencode_bin = payload / "opencode"
+    opencode_bin.write_text('#!/bin/sh\nprintf "opencode 1.2.3\\n"\n')
+    opencode_bin.chmod(0o755)
+    fixture_tarball = tmp_path / "opencode-linux-x64.tar.gz"
+    subprocess.run(["tar", "-czf", str(fixture_tarball), "-C", str(payload), "opencode"], check=True)
+    pinned_opencode_sha256 = "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
     scripts = {
         "node": "#!/bin/bash\nprintf 'v22.0.0\\n'\n",
+        "sha256sum": f'''#!/bin/bash
+set -eu
+printf '%s  %s\\n' '{pinned_opencode_sha256}' "$1"
+''',
         "npm": '''#!/bin/bash
 set -eu
 printf 'npm %s\\n' "$*" >> "$HOME/vendor-calls"
@@ -44,13 +58,12 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 [[ -n "$destination" ]] || exit 94
-if [[ "$request" == *opencode.ai* ]]; then
-cat > "$destination" <<'INSTALL'
-#!/bin/bash
-mkdir -p "$HOME/.opencode/bin"
-printf '#!/bin/sh\\nprintf "opencode 1.2.3\\\\n"\\n' > "$HOME/.opencode/bin/opencode"
-chmod +x "$HOME/.opencode/bin/opencode"
-INSTALL
+if [[ "$request" == *anomalyco/opencode* ]]; then
+  if [[ "$request" == *SHA256SUMS* ]]; then
+    printf '%s  %s\\n' "$OPENCODE_PINNED_SHA256" 'opencode-linux-x64.tar.gz' > "$destination"
+  else
+    cp "$OPENCODE_FIXTURE_TARBALL" "$destination"
+  fi
 elif [[ "$request" == *x.ai* ]]; then
 cat > "$destination" <<'INSTALL'
 #!/bin/bash
@@ -77,7 +90,8 @@ fi
         path = tools / name
         path.write_text(body)
         path.chmod(0o755)
-    env = dict(HOME=str(home), PATH=f"{tools}:/usr/bin:/bin", SETUP_SOURCE_DIR=str(ROOT), LANG="C.UTF-8")
+    env = dict(HOME=str(home), PATH=f"{tools}:/usr/bin:/bin", SETUP_SOURCE_DIR=str(ROOT), LANG="C.UTF-8",
+               OPENCODE_FIXTURE_TARBALL=str(fixture_tarball), OPENCODE_PINNED_SHA256=pinned_opencode_sha256)
     for name in ("SUDO_USER", "SUDO_UID", "SUDO_GID", "OPENCODE_CONFIG_HOME", "OPENCODE_INSTALL_DIR", "CLINE_NPM_PREFIX", "GROK_HOME", "GROK_MODEL_NAME", "GROK_MODEL_ID", "GROK_MODEL_BASE_URL"):
         env.pop(name, None)
     result = home, env

@@ -606,3 +606,30 @@ pub(crate) fn uninstall(settings: &Settings) -> Result<(), String> {
     eprintln!("None");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    /// Pinned vendor constants match the audited releases from on/before 2026-11-30.
+    /// Parameters: none.
+    /// Returns: None.
+    fn pinned_vendor_constants_are_present() {
+        println!("parameters=none");
+        assert_eq!(UV_VERSION, "0.13.10");
+        assert_eq!(
+            UV_TARBALL_SHA256,
+            "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c"
+        );
+        assert_eq!(OPENCODE_VERSION, "v2.4.3");
+        assert_eq!(OPENCODE_ASSET, "opencode-linux-x64.tar.gz");
+        assert_eq!(
+            OPENCODE_TARBALL_SHA256,
+            "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
+        );
+        assert_eq!(VIBE_TOOL_SPEC, "mistral-vibe==3.1.5");
+        assert_eq!(CLINE_PACKAGE_SPEC, "cline@3.0.76");
+        println!("None");
+    }
+}

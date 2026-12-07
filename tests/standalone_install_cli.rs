@@ -78,6 +78,7 @@ while [[ $# -gt 0 ]]; do
   if [[ "$1" == -o ]]; then
     cat > "$2" <<'INSTALL'
 #!/bin/bash
+printf '%s\n' "$*" >> "$HOME/claude-installer-args"
 mkdir -p "$HOME/.local/bin"
 printf '#!/bin/sh\nprintf "mock claude\\n%%s\\n" "$CLAUDE_CONFIG_DIR"\n' > "$HOME/.local/bin/claude"
 chmod +x "$HOME/.local/bin/claude"
@@ -153,6 +154,13 @@ fn claude_only_install_is_standalone_and_repeatable() {
         assert!(!home.join("projects").exists());
         assert!(!home.join("builds").exists());
         assert!(!home.join(".codex").exists());
+        // The downloaded installer file ran with the pinned version argument.
+        if iteration == 0 {
+            assert_eq!(
+                fs::read_to_string(home.join("claude-installer-args")).unwrap(),
+                "2.1.333\n"
+            );
+        }
         let launched = Command::new(home.join(".local/bin/cc2"))
             .env("HOME", &home)
             .arg("--version")

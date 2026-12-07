@@ -595,3 +595,19 @@ pub fn execute(args: &InstallArgs) -> Result<String, String> {
     eprintln!("{result:?}");
     Ok(result)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    /// The Claude installer URL and pinned version are present and fixed.
+    /// Parameters: none.
+    /// Returns: None.
+    fn claude_install_pin_is_present() {
+        println!("parameters=none");
+        assert_eq!(CLAUDE_INSTALL_URL, "https://claude.ai/install.sh");
+        assert_eq!(CLAUDE_CODE_VERSION, "2.1.333");
+        println!("None");
+    }
+}
