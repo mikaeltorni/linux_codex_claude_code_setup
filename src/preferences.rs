@@ -105,6 +105,21 @@ pub fn skip_hook_trust(home: &Path) -> Result<bool, String> {
     Ok(result)
 }
 
+/// Read only an explicitly saved opt-in for the hook-trust bypass. Unlike
+/// skip_hook_trust this never falls back to a committed default, so launches
+/// inject --dangerously-bypass-hook-trust only when the codex_hook_trust
+/// component (or an explicit installer flag) enabled it for this home.
+/// Parameters: home - accepted target home.
+/// Returns: whether the bypass was explicitly enabled for this home.
+pub fn explicit_skip_hook_trust(home: &Path) -> Result<bool, String> {
+    eprintln!("home={home:?}");
+    let result = read_state(home)?["skip_hook_trust_confirmation"]
+        .as_bool()
+        .unwrap_or(false);
+    eprintln!("{result}");
+    Ok(result)
+}
+
 /// Recognize managed launcher builds across atomic helper updates.
 /// Parameters: path - current raw entrypoint.
 /// Returns: whether its bytes contain the stable native launcher signature.
@@ -217,7 +232,7 @@ pub fn launch(home: &Path, arguments: &[OsString], executable: &Path) -> Result<
         .iter()
         .take_while(|v| v.as_os_str() != "--")
         .any(|v| v == "--dangerously-bypass-hook-trust");
-    if skip_hook_trust(home)? && !explicit {
+    if explicit_skip_hook_trust(home)? && !explicit {
         command.arg("--dangerously-bypass-hook-trust");
     }
     let error = command.args(arguments).exec();

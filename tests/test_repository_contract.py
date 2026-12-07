@@ -267,6 +267,7 @@ def test_setup_exposes_only_cli_configuration_and_prompt_components() -> None:
     # Default skills are installed for on-demand use by the native harnesses.
     opt_in_prompts = {
         "agent_instances",
+        "codex_hook_trust",
         "plugin-commit-guidelines",
         "plugin-linux-desktop-configuration",
         "skill-refactoring",

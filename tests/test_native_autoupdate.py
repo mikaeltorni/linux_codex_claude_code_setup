@@ -36,7 +36,7 @@ def test_native_resolver_orders_stable_versions_and_enforces_cutoff():
     for installed in ("1.10.0", "3.0.0"):
         result = resolve(installed, 24, 1578009600, table)
         assert result.returncode == 0 and result.stdout.strip() == "", result.stderr
-    for delay in ("bad", "nan", "inf", "-1"):
+    for delay in ("bad", "nan", "inf", "-1", "0", "23.9"):
         assert resolve("1.0.0", delay, 1578009600, table).returncode != 0
     assert resolve("1.0.0", 24, "bad", table).returncode != 0
     assert resolve("1.0.0", 24, 1578009600, []).returncode != 0
@@ -62,6 +62,14 @@ def test_native_timer_lifecycle_preserves_cli_data_and_units(tmp_path):
     for action in ("install", "install", "detect"):
         result = subprocess.run([str(binary), action, "--home", str(home)], env=env, capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
+    config_env = home / ".config/linux_codex_claude_code_setup/autoupdate.env"
+    saved_env = config_env.read_text(encoding="utf-8")
+    assert "AGENT_AUTOUPDATE_DELAY_HOURS=24" in saved_env, saved_env
+    assert "AGENT_AUTOUPDATE_ALLOW_NEWER=0" in saved_env, saved_env
+    opted = subprocess.run([str(binary), "install", "--home", str(home)], env=dict(env, AGENT_AUTOUPDATE_ALLOW_NEWER="1"), capture_output=True, text=True)
+    assert opted.returncode == 0, opted.stderr
+    saved_env = config_env.read_text(encoding="utf-8")
+    assert "AGENT_AUTOUPDATE_ALLOW_NEWER=1" in saved_env, saved_env
     assert not legacy.exists()
     service = home / ".config/systemd/user/agent-autoupdate.service"
     assert "agent-autoupdate" in service.read_text() and "python" not in service.read_text()
@@ -81,8 +89,8 @@ def test_native_timer_lifecycle_preserves_cli_data_and_units(tmp_path):
     print(None)
 
 
-def test_native_updater_changes_only_eligible_target_user_clis(tmp_path):
-    """Update delayed Claude/Cline versions while preserving Codex and foreign CLIs.
+def test_native_updater_installs_pinned_versions_by_default(tmp_path):
+    """Default registry-driven updates install claude 2.1.333 and cline@3.0.76.
 
     Parameters: tmp_path - isolated package registry and target home.
     Returns: None.
@@ -106,10 +114,23 @@ prefix=""'''))
     codex.write_text("codex remains untouched")
     result = subprocess.run([str(ROOT / "target/release/agent-autoupdate"), "run", "--home", str(home)], env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    assert "install 1.2.4" in (home / "claude-calls").read_text()
-    assert "cline@1.2.4" in (home / "vendor-calls").read_text()
+    calls = (home / "claude-calls").read_text()
+    assert "install 2.1.333" in calls, calls
+    assert "install 1.2.4" not in calls, calls
+    vendor_calls = (home / "vendor-calls").read_text()
+    assert "cline@3.0.76" in vendor_calls, vendor_calls
+    assert "cline@1.2.4" not in vendor_calls, vendor_calls
     assert codex.read_text() == "codex remains untouched"
     assert (local / "cline").is_symlink()
+    # The explicit opt-in switches back to registry-driven newer releases.
+    (home / "claude-calls").unlink()
+    (home / "vendor-calls").unlink()
+    result = subprocess.run([str(ROOT / "target/release/agent-autoupdate"), "run", "--home", str(home)], env=dict(env, AGENT_AUTOUPDATE_ALLOW_NEWER="1"), capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    calls = (home / "claude-calls").read_text()
+    assert "install 1.2.4" in calls, calls
+    assert "install 2.1.333" not in calls, calls
+    assert "cline@1.2.4" in (home / "vendor-calls").read_text()
     print(None)
 
 
@@ -122,7 +143,7 @@ def test_native_update_rejections_preserve_target_state(tmp_path):
     print(f"tmp_path={tmp_path}")
     home, env = vendor_fixture(tmp_path)
     before = list(home.rglob("*"))
-    for tokens in (("unknown",), ("install", "extra"), ("install", "--home"), ("install", "--delay-hours", "bad"), ("install", "--delay-hours", "-1")):
+    for tokens in (("unknown",), ("install", "extra"), ("install", "--home"), ("install", "--delay-hours", "bad"), ("install", "--delay-hours", "-1"), ("install", "--delay-hours", "0"), ("install", "--delay-hours", "23.9"), ("run", "--home", str(home), "--delay-hours", "1")):
         result = subprocess.run([str(ROOT / "target/release/agent-autoupdate"), *tokens], env=env, capture_output=True, text=True)
         assert result.returncode != 0, (tokens, result.stderr)
         assert list(home.rglob("*")) == before

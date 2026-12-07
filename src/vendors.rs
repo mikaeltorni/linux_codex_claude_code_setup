@@ -37,7 +37,18 @@ const OPENCODE_LEGACY_INSTALL_URL: &str = "https://opencode.ai/install";
 const VIBE_TOOL_SPEC: &str = "mistral-vibe==3.1.5";
 /// Pinned Cline npm spec (cline 3.0.76 on registry.npmjs.org, published
 /// 2026-11-26; newest version published on/before 2026-11-30).
-const CLINE_PACKAGE_SPEC: &str = "cline@3.0.76";
+pub(crate) const CLINE_PACKAGE_SPEC: &str = "cline@3.0.76";
+/// Official xAI Grok CLI installer URL. It is the only accepted value of
+/// GROK_INSTALL_URL; any other value is rejected (the pin fails closed).
+const GROK_INSTALL_URL: &str = "https://x.ai/cli/install.sh";
+/// sha256 of the https://x.ai/cli/install.sh script bytes this repo pins
+/// (script published on/before 2026-11-30). The downloaded script must match
+/// this digest exactly before it is executed.
+const GROK_INSTALL_SCRIPT_SHA256: &str =
+    "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619";
+/// Pinned Grok CLI stable version passed as the installer script's version
+/// argument (`bash <file> 1.0.104`). Not env-overridable (the pin fails closed).
+const GROK_PINNED_VERSION: &str = "1.0.104";
 
 #[derive(Debug)]
 pub(crate) struct Settings {
@@ -91,7 +102,7 @@ impl Settings {
                     .join("bin"),
                 PathBuf::from(setting("GROK_HOME", &home.join(".grok").to_string_lossy()))
                     .join("config.toml"),
-                setting("GROK_INSTALL_URL", "https://x.ai/cli/install.sh"),
+                setting("GROK_INSTALL_URL", GROK_INSTALL_URL),
             ),
             Vendor::Vibe => (
                 "vibe".into(),
@@ -128,7 +139,7 @@ impl Settings {
                 setting("GROK_MODEL_BASE_URL", ""),
                 setting("GROK_API_KEY_ENV", "XAI_API_KEY"),
             ],
-            channel: setting("GROK_CHANNEL", "alpha"),
+            channel: setting("GROK_CHANNEL", "stable"),
             version: setting("GROK_VERSION", ""),
         };
         eprintln!("{result:?}");
@@ -166,6 +177,29 @@ fn require_settings(settings: &Settings) -> Result<(), String> {
             "OPENCODE_INSTALL_URL={:?} is not supported: opencode is installed from the pinned GitHub release {OPENCODE_VERSION} with sha256 verification",
             settings.url
         ));
+    }
+    // The Grok download is pinned to the sha256-verified xAI installer script
+    // run with the pinned stable version; URL, version and channel overrides
+    // would bypass those pins, so reject them (the pins fail closed).
+    if matches!(settings.vendor, Vendor::Grok) {
+        if settings.url != GROK_INSTALL_URL {
+            return Err(format!(
+                "GROK_INSTALL_URL={:?} is not supported: grok is installed from the pinned, sha256-verified xAI installer script {GROK_INSTALL_URL}",
+                settings.url
+            ));
+        }
+        if !settings.version.is_empty() {
+            return Err(format!(
+                "GROK_VERSION={:?} is not supported: grok is installed at the pinned stable version {GROK_PINNED_VERSION}",
+                settings.version
+            ));
+        }
+        if !settings.channel.is_empty() && settings.channel != "stable" {
+            return Err(format!(
+                "GROK_CHANNEL={:?} is not supported: grok installs the pinned stable release {GROK_PINNED_VERSION}",
+                settings.channel
+            ));
+        }
     }
     eprintln!("None");
     Ok(())
@@ -328,39 +362,39 @@ fn install_opencode_pinned(settings: &Settings) -> Result<(), String> {
     result
 }
 
-/// Run an official vendor installer script from an exclusively owned downloaded file.
-/// Parameters: settings - validated Grok settings (opencode uses the pinned release path).
+/// Run the official Grok installer script from an exclusively owned downloaded
+/// file. The script is downloaded to a file (never piped into a shell), verified
+/// against the pinned sha256 (fail closed), then run with the pinned stable
+/// version argument. Opencode uses the pinned GitHub release path instead.
+/// Parameters: settings - validated Grok settings.
 /// Returns: None after a successful bounded vendor installation.
 fn install_official(settings: &Settings) -> Result<(), String> {
     eprintln!("settings={settings:?}");
     if matches!(settings.vendor, Vendor::Opencode) {
         return install_opencode_pinned(settings);
     }
-    require_tools(&["curl", "bash", "timeout"])?;
+    require_tools(&["curl", "bash", "sha256sum", "timeout"])?;
     let work = scratch(
         &settings.home.join(".cache/linux_codex_claude_code_setup"),
         "vendor",
     )?;
     let result: Result<(), String> = (|| {
         let script = work.join("install.sh");
-        capture(
-            Command::new("curl")
-                .args([
-                    "--proto",
-                    "=https",
-                    "--tlsv1.2",
-                    "-fsSL",
-                    "--max-time",
-                    "300",
-                    &settings.url,
-                    "-o",
-                ])
-                .arg(&script),
-        )?;
+        // Never pipe a remote script into a shell: download to a local file.
+        crate::integrity::download(&settings.url, &script, &settings.home)?;
+        if matches!(settings.vendor, Vendor::Grok) {
+            // Fail closed: the downloaded installer must match the pinned
+            // sha256 before it runs.
+            crate::integrity::require_sha256(&script, GROK_INSTALL_SCRIPT_SHA256)?;
+        }
         let original_path = env::var_os("PATH").unwrap_or_default();
         let local_bin = settings.home.join(".local/bin");
         let mut command = Command::new("timeout");
         command.args(["900", "bash"]).arg(&script).env("HOME", &settings.home);
+        if matches!(settings.vendor, Vendor::Grok) {
+            // Explicit stable version argument supported by the script.
+            command.arg(GROK_PINNED_VERSION);
+        }
         match settings.vendor {
             Vendor::Grok => {
                 // xAI leaves public launchers alone when its native directory is on PATH.
@@ -500,7 +534,7 @@ fn is_acc_grok_launcher(path: &Path) -> bool {
     result
 }
 
-/// Update native Grok before exposing it through the user's public command.
+/// Install the pinned stable Grok CLI before exposing it through the user's public command.
 /// Parameters: settings - validated Grok installer settings.
 /// Returns: None when the native CLI and public launcher are ready.
 fn install_grok(settings: &Settings) -> Result<(), String> {
@@ -513,24 +547,9 @@ fn install_grok(settings: &Settings) -> Result<(), String> {
     }
     install_official(settings)?;
     require_executable(&executable)?;
-    let update_args = if !settings.version.is_empty() {
-        Some(vec!["update", "--version", &settings.version])
-    } else if settings.channel == "alpha" {
-        Some(vec!["update", "--alpha"])
-    } else {
-        None
-    };
-    if let Some(args) = update_args {
-        capture(
-            Command::new("timeout")
-                .arg("300")
-                .arg(&executable)
-                .args(args)
-                .env("HOME", &settings.home)
-                .env("GROK_BIN_DIR", &settings.prefix)
-                .env("SHELL", ""),
-        )?;
-    }
+    // No auto-update call: the sha256-verified installer already installed the
+    // pinned stable release, and GROK_VERSION/GROK_CHANNEL overrides are
+    // rejected in require_settings (fail closed).
     let [name, id, url, key] = &settings.grok_model;
     if !name.is_empty() {
         merge_grok(&settings.config, name, id, url, key)?;
@@ -630,6 +649,12 @@ mod tests {
         );
         assert_eq!(VIBE_TOOL_SPEC, "mistral-vibe==3.1.5");
         assert_eq!(CLINE_PACKAGE_SPEC, "cline@3.0.76");
+        assert_eq!(GROK_INSTALL_URL, "https://x.ai/cli/install.sh");
+        assert_eq!(
+            GROK_INSTALL_SCRIPT_SHA256,
+            "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619"
+        );
+        assert_eq!(GROK_PINNED_VERSION, "1.0.104");
         println!("None");
     }
 }

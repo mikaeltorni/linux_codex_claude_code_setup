@@ -146,8 +146,9 @@ configure_grok_model() {
     "$GROK_MODEL_BASE_URL" "$GROK_API_KEY_ENV"
 }
 
-# install_grok_cli - Run xAI's official user-local installer, promote to the
-# configured release channel, then merge any operator-supplied model settings.
+# install_grok_cli - Run xAI's official user-local installer (downloaded to a file,
+# sha256-verified and run with the pinned stable version), then merge any
+# operator-supplied model settings.
 # Parameters: none; installer target and vendor settings come from the environment.
 # Returns: native component installation status.
 install_grok_cli() {
