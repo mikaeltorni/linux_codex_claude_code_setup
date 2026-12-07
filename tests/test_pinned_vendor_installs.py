@@ -30,7 +30,7 @@ UNPINNED_FETCH = re.compile(r"(curl|wget)[^\n]*?(sh\.rustup\.rs|astral\.sh|openc
 UV_SHA256 = "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c"
 OPENCODE_SHA256 = "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
 RUSTUP_SHA256 = "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55"
-GROK_SCRIPT_SHA256 = "0ce70941f83562045594be1c467cfe2f1454eb9c0d93c662b1942384ffa6d906"
+GROK_SCRIPT_SHA256 = "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619"
 
 
 def test_no_remote_script_pipes_remain_in_install_paths() -> None:

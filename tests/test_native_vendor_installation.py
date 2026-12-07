@@ -29,7 +29,7 @@ def vendor_fixture(tmp_path):
     fixture_tarball = tmp_path / "opencode-linux-x64.tar.gz"
     subprocess.run(["tar", "-czf", str(fixture_tarball), "-C", str(payload), "opencode"], check=True)
     pinned_opencode_sha256 = "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
-    grok_script_sha256 = "0ce70941f83562045594be1c467cfe2f1454eb9c0d93c662b1942384ffa6d906"
+    grok_script_sha256 = "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619"
     scripts = {
         "node": "#!/bin/bash\nprintf 'v22.0.0\\n'\n",
         "sha256sum": f'''#!/bin/bash

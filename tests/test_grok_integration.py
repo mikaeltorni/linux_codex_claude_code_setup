@@ -32,7 +32,7 @@ def test_grok_is_default_on_and_uses_official_customizable_installer() -> None:
     # the sha256-verified xAI script and the stable version 1.0.104.
     assert "GROK_CHANNEL:-alpha" not in install
     vendors = (ROOT / "src/vendors.rs").read_text(encoding="utf-8")
-    assert "0ce70941f83562045594be1c467cfe2f1454eb9c0d93c662b1942384ffa6d906" in vendors
+    assert "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619" in vendors
     assert '"1.0.104"' in vendors
     assert '"update", "--alpha"' not in vendors
     assert "run_native_component install grok_cli" in cli

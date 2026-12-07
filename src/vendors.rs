@@ -45,7 +45,7 @@ const GROK_INSTALL_URL: &str = "https://x.ai/cli/install.sh";
 /// (script published on/before 2026-11-30). The downloaded script must match
 /// this digest exactly before it is executed.
 const GROK_INSTALL_SCRIPT_SHA256: &str =
-    "0ce70941f83562045594be1c467cfe2f1454eb9c0d93c662b1942384ffa6d906";
+    "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619";
 /// Pinned Grok CLI stable version passed as the installer script's version
 /// argument (`bash <file> 1.0.104`). Not env-overridable (the pin fails closed).
 const GROK_PINNED_VERSION: &str = "1.0.104";
@@ -652,7 +652,7 @@ mod tests {
         assert_eq!(GROK_INSTALL_URL, "https://x.ai/cli/install.sh");
         assert_eq!(
             GROK_INSTALL_SCRIPT_SHA256,
-            "0ce70941f83562045594be1c467cfe2f1454eb9c0d93c662b1942384ffa6d906"
+            "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619"
         );
         assert_eq!(GROK_PINNED_VERSION, "1.0.104");
         println!("None");
