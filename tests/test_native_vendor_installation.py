@@ -29,11 +29,15 @@ def vendor_fixture(tmp_path):
     fixture_tarball = tmp_path / "opencode-linux-x64.tar.gz"
     subprocess.run(["tar", "-czf", str(fixture_tarball), "-C", str(payload), "opencode"], check=True)
     pinned_opencode_sha256 = "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
+    grok_script_sha256 = "0ce70941f83562045594be1c467cfe2f1454eb9c0d93c662b1942384ffa6d906"
     scripts = {
         "node": "#!/bin/bash\nprintf 'v22.0.0\\n'\n",
         "sha256sum": f'''#!/bin/bash
 set -eu
-printf '%s  %s\\n' '{pinned_opencode_sha256}' "$1"
+case "$1" in
+  *install.sh) printf '%s  %s\\n' '{grok_script_sha256}' "$1" ;;
+  *) printf '%s  %s\\n' '{pinned_opencode_sha256}' "$1" ;;
+esac
 ''',
         "npm": '''#!/bin/bash
 set -eu
@@ -69,6 +73,7 @@ cat > "$destination" <<'INSTALL'
 #!/bin/bash
 set -eu
 [[ "${FAIL_GROK:-0}" == 0 ]] || exit 78
+printf 'install-script %s\\n' "$*" >> "$HOME/vendor-calls"
 bin_dir="${GROK_BIN_DIR:-$HOME/.grok/bin}"
 mkdir -p "$bin_dir" "$HOME/.local/bin"
 cat > "$bin_dir/grok" <<'GROK'
@@ -92,7 +97,7 @@ fi
         path.chmod(0o755)
     env = dict(HOME=str(home), PATH=f"{tools}:/usr/bin:/bin", SETUP_SOURCE_DIR=str(ROOT), LANG="C.UTF-8",
                OPENCODE_FIXTURE_TARBALL=str(fixture_tarball), OPENCODE_PINNED_SHA256=pinned_opencode_sha256)
-    for name in ("SUDO_USER", "SUDO_UID", "SUDO_GID", "OPENCODE_CONFIG_HOME", "OPENCODE_INSTALL_DIR", "CLINE_NPM_PREFIX", "GROK_HOME", "GROK_MODEL_NAME", "GROK_MODEL_ID", "GROK_MODEL_BASE_URL"):
+    for name in ("SUDO_USER", "SUDO_UID", "SUDO_GID", "OPENCODE_CONFIG_HOME", "OPENCODE_INSTALL_DIR", "CLINE_NPM_PREFIX", "GROK_HOME", "GROK_INSTALL_URL", "GROK_CHANNEL", "GROK_VERSION", "GROK_MODEL_NAME", "GROK_MODEL_ID", "GROK_MODEL_BASE_URL"):
         env.pop(name, None)
     result = home, env
     print(result)
@@ -137,7 +142,9 @@ def test_vendor_install_detect_repeat_and_uninstall(tmp_path):
     assert saved["theme"] == "keep" and saved["mcp"] == {"custom": {}}
     assert saved["model"] == "opencode-go/glm-5.2" and saved["permission"] == "allow"
     assert (config / "auth.json").read_text() == "fixture private auth"
-    assert "grok update --alpha" in (home / "vendor-calls").read_text()
+    calls = (home / "vendor-calls").read_text()
+    assert "install-script 1.0.104" in calls
+    assert "update --alpha" not in calls
     assert not (home / "projects").exists()
     print(None)
 
@@ -179,7 +186,8 @@ def test_grok_reinstall_keeps_the_acc_launcher(tmp_path):
         env=env, capture_output=True, text=True, check=True,
     )
     assert resolved.stdout.strip() == str(launcher)
-    assert (home / "vendor-calls").read_text().count("grok update --alpha\n") == 2
+    assert (home / "vendor-calls").read_text().count("install-script 1.0.104\n") == 2
+    assert "update --alpha" not in (home / "vendor-calls").read_text()
     failed = invoke(home, dict(env, FAIL_GROK="1"), "install", "grok_cli")
     assert failed.returncode != 0
     assert launcher.read_bytes() == wrapper_bytes

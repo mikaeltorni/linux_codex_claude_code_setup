@@ -30,6 +30,7 @@ UNPINNED_FETCH = re.compile(r"(curl|wget)[^\n]*?(sh\.rustup\.rs|astral\.sh|openc
 UV_SHA256 = "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c"
 OPENCODE_SHA256 = "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
 RUSTUP_SHA256 = "b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55"
+GROK_SCRIPT_SHA256 = "0ce70941f83562045594be1c467cfe2f1454eb9c0d93c662b1942384ffa6d906"
 
 
 def test_no_remote_script_pipes_remain_in_install_paths() -> None:
@@ -78,8 +79,12 @@ def test_pinned_version_constants_are_present() -> None:
         "github.com/anomalyco/opencode/releases/download",
         '"mistral-vibe==3.1.5"',
         '"cline@3.0.76"',
+        '"https://x.ai/cli/install.sh"',
+        GROK_SCRIPT_SHA256,
+        '"1.0.104"',
     ):
         assert needle in vendors, needle
+    assert '"update", "--alpha"' not in vendors
     standalone = (ROOT / "src/standalone.rs").read_text(encoding="utf-8")
     assert '"https://claude.ai/install.sh"' in standalone
     assert '"2.1.333"' in standalone
@@ -202,6 +207,85 @@ def test_opencode_download_rejects_hash_mismatch(tmp_path: Path) -> None:
     assert not (home / ".opencode").exists()
     assert not (home / ".local/bin/opencode").exists()
     assert not list((home / ".cache").rglob("vendor.staging.*")) if (home / ".cache").exists() else True
+    print(None)
+
+
+def test_grok_install_url_override_fails_closed(tmp_path: Path) -> None:
+    """GROK_INSTALL_URL cannot redirect the sha256-pinned xAI installer download.
+
+    Parameters: tmp_path - isolated pytest directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    home = tmp_path / "home"
+    home.mkdir()
+    env = dict(os.environ, HOME=str(home), PATH="/usr/bin:/bin",
+               GROK_INSTALL_URL="https://evil.example/install")
+    result = _invoke(home, env, "grok_cli")
+    assert result.returncode != 0, result.stderr
+    assert "not supported" in result.stderr, result.stderr
+    assert not list(home.rglob("*"))
+    print(None)
+
+
+def test_grok_channel_and_version_overrides_fail_closed(tmp_path: Path) -> None:
+    """GROK_CHANNEL=alpha and GROK_VERSION overrides are rejected, not honored.
+
+    Parameters: tmp_path - isolated pytest directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    home = tmp_path / "home"
+    home.mkdir()
+    for extra in ({"GROK_CHANNEL": "alpha"}, {"GROK_VERSION": "9.9.9"}):
+        env = dict(os.environ, HOME=str(home), PATH="/usr/bin:/bin", **extra)
+        result = _invoke(home, env, "grok_cli")
+        assert result.returncode != 0, (extra, result.stderr)
+        assert "not supported" in result.stderr, result.stderr
+    assert not list(home.rglob("*"))
+    print(None)
+
+
+def test_grok_download_rejects_hash_mismatch(tmp_path: Path) -> None:
+    """A grok installer script that fails the pinned sha256 must be rejected.
+
+    Parameters: tmp_path - isolated target home and download stub.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    home = tmp_path / "home"
+    home.mkdir()
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    curl = tools / "curl"
+    curl.write_text(
+        "#!/bin/sh\nset -eu\nrequest=\"$*\"\n"
+        "while [ \"$1\" != -o ]; do shift; done\n"
+        "case \"$request\" in\n"
+        "  *x.ai*) printf 'tampered installer\\n' > \"$2\" ;;\n"
+        "  *) exit 95 ;;\n"
+        "esac\n"
+    )
+    curl.chmod(0o755)
+    sha = tools / "sha256sum"
+    zeros = "0" * 64
+    sha.write_text(
+        "#!/bin/sh\nset -eu\nprintf '%s  %s\\n' \""
+        + zeros
+        + "\" \"$1\"\n"
+    )
+    sha.chmod(0o755)
+    env = dict(os.environ, HOME=str(home), PATH=f"{tools}:/usr/bin:/bin")
+    env.pop("GROK_INSTALL_URL", None)
+    env.pop("GROK_CHANNEL", None)
+    env.pop("GROK_VERSION", None)
+    result = _invoke(home, env, "grok_cli")
+    assert result.returncode != 0, result.stderr
+    assert "sha256 mismatch" in result.stderr, result.stderr
+    assert not (home / ".grok").exists()
+    assert not (home / ".local/bin/grok").exists()
+    cache = home / ".cache"
+    assert not list(cache.rglob("vendor.staging.*")) if cache.exists() else True
     print(None)
 
 
