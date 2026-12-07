@@ -56,7 +56,8 @@ def test_delayed_autoupdate_includes_cline() -> None:
     updater = (ROOT / "src" / "autoupdate.rs").read_text(encoding="utf-8")
     component = (ROOT / "lib" / "agent_autoupdate.sh").read_text(encoding="utf-8")
 
-    assert '("cline", "cline")' in updater
+    assert '("cline", "cline", CLINE_PINNED_VERSION)' in updater
+    assert '("@anthropic-ai/claude-code", "claude", CLAUDE_PINNED_VERSION)' in updater
     assert "npm_prefix::install" in updater
     assert "CLINE_NPM_PREFIX" in component
     print(None)

@@ -9,6 +9,7 @@ install_agent_autoupdate() {
   local bin status=0
   bin="$(generators_release_bin agent-autoupdate)" || return 1
   run_as_target env AGENT_AUTOUPDATE_DELAY_HOURS="${AGENT_AUTOUPDATE_DELAY_HOURS:-24}" \
+    AGENT_AUTOUPDATE_ALLOW_NEWER="${AGENT_AUTOUPDATE_ALLOW_NEWER:-0}" \
     CLINE_NPM_PREFIX="${CLINE_NPM_PREFIX:-$TARGET_HOME/.local/share/linux_codex_claude_code_setup/cline-npm}" \
     "$bin" install --home "$TARGET_HOME" || status=$?
   printf '%s\n' "$status" >&2

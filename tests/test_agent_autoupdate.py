@@ -45,11 +45,19 @@ def test_lifecycle_functions_and_units_are_defined() -> None:
     assert 'source "$SCRIPT_DIR/lib/agent_autoupdate.sh"' in install
     assert "agent-autoupdate.timer" in lib
     assert "agent-autoupdate.service" in lib
+    assert "AGENT_AUTOUPDATE_ALLOW_NEWER" in lib
     native = (ROOT / "src/autoupdate.rs").read_text()
     assert '"enable",' in native and '"--now",' in native
     assert "QWEN_CODEX_NPM_PREFIX" not in lib
     assert "OnStartupSec=2min" in native
     assert "OnUnitActiveSec=1d" in native
+    # Pinned-by-default updates with an explicit newer-version opt-in and a 24h floor.
+    assert '"@anthropic-ai/claude-code"' in native
+    assert '"cline"' in native
+    assert '"2.1.333"' in native
+    assert '"3.0.76"' in native
+    assert "AGENT_AUTOUPDATE_ALLOW_NEWER" in native
+    assert "MIN_DELAY_HOURS" in native
     print(None)
 
 

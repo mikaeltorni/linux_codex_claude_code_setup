@@ -8,6 +8,20 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Minimum publication delay for updates in hours (fail closed): registry and
+/// env-configured delays below 24 hours are rejected.
+const MIN_DELAY_HOURS: f64 = 24.0;
+/// Pinned Claude Code version: npm @anthropic-ai/claude-code 2.1.333, released
+/// 2026-11-30 (newest version published on/before 2026-11-30). Registry-driven
+/// updates install this version by default.
+pub(crate) const CLAUDE_PINNED_VERSION: &str = "2.1.333";
+/// Pinned Cline version: cline 3.0.76 on registry.npmjs.org, published
+/// 2026-11-26. Registry-driven updates install cline@3.0.76 by default.
+const CLINE_PINNED_VERSION: &str = "3.0.76";
+/// Environment opt-in that allows registry-driven updates to versions newer
+/// than the pinned ones (AGENT_AUTOUPDATE_ALLOW_NEWER=1).
+const ALLOW_NEWER_ENV: &str = "AGENT_AUTOUPDATE_ALLOW_NEWER";
+
 #[derive(Debug)]
 pub enum Action {
     Run,
@@ -83,16 +97,45 @@ fn stable(version: &str) -> Option<[u64; 3]> {
     result
 }
 
-/// Require a finite, nonnegative publication delay before selecting a release.
+/// Require a finite delay of at least MIN_DELAY_HOURS before selecting a release.
 /// Parameters: hours - converted delay in hours.
 /// Returns: None for an accepted delay or a domain error.
 fn require_delay(hours: f64) -> Result<(), String> {
     eprintln!("hours={hours:?}");
-    if !hours.is_finite() || hours < 0.0 {
-        return Err("delay must be finite and nonnegative".into());
+    if !hours.is_finite() || hours < MIN_DELAY_HOURS {
+        return Err(format!(
+            "delay must be finite and at least {MIN_DELAY_HOURS} hours (AGENT_AUTOUPDATE_DELAY_HOURS)"
+        ));
     }
     eprintln!("None");
     Ok(())
+}
+
+/// Read the explicit opt-in for registry-driven updates beyond the pinned versions.
+/// Parameters: none; the process environment carries the opt-in flag.
+/// Returns: whether newer-than-pinned registry updates are allowed.
+fn allow_newer() -> bool {
+    let result = std::env::var(ALLOW_NEWER_ENV)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .as_deref()
+        == Some("1");
+    eprintln!("{result}");
+    result
+}
+
+/// Select the pinned version when it advances the installed version.
+/// Parameters: installed - installed version text; pinned - pinned version text.
+/// Returns: the pinned version when newer than installed (or installed unknown), else None.
+fn pinned_update(installed: &str, pinned: &str) -> Option<String> {
+    eprintln!("installed={installed:?}, pinned={pinned:?}");
+    let current = stable(installed.trim());
+    let result = match stable(pinned) {
+        Some(pin) if current.is_none_or(|cur| pin > cur) => Some(pinned.to_string()),
+        _ => None,
+    };
+    eprintln!("{result:?}");
+    result
 }
 
 /// Require an npm time response before considering package publication data.
@@ -147,8 +190,8 @@ pub fn resolve(
 
 /// Read only known assignments from a legacy env file without evaluating shell code.
 /// Parameters: home - target home.
-/// Returns: converted saved delay and optional npm prefix.
-fn saved(home: &Path) -> Result<(f64, Option<PathBuf>), String> {
+/// Returns: converted saved delay, optional npm prefix and explicit newer-version opt-in.
+fn saved(home: &Path) -> Result<(f64, Option<PathBuf>, bool), String> {
     eprintln!("home={home:?}");
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -160,6 +203,7 @@ fn saved(home: &Path) -> Result<(f64, Option<PathBuf>), String> {
         Err(e) => return Err(e.to_string()),
     };
     let mut hours = std::env::var("AGENT_AUTOUPDATE_DELAY_HOURS").unwrap_or_else(|_| "24".into());
+    let mut allow = std::env::var(ALLOW_NEWER_ENV).unwrap_or_else(|_| "0".into());
     let mut prefix = std::env::var_os("CLINE_NPM_PREFIX").map(PathBuf::from);
     for line in text.lines() {
         if let Some((key, value)) = line.trim().split_once('=') {
@@ -167,6 +211,7 @@ fn saved(home: &Path) -> Result<(f64, Option<PathBuf>), String> {
             match key {
                 "AGENT_AUTOUPDATE_DELAY_HOURS" => hours = value.into(),
                 "CLINE_NPM_PREFIX" => prefix = Some(PathBuf::from(value)),
+                _ if key == ALLOW_NEWER_ENV => allow = value.into(),
                 _ => (),
             }
         }
@@ -174,6 +219,7 @@ fn saved(home: &Path) -> Result<(f64, Option<PathBuf>), String> {
     let result = (
         hours.parse().map_err(|_| "saved delay must be numeric")?,
         prefix,
+        allow == "1",
     );
     eprintln!("{result:?}");
     Ok(result)
@@ -212,17 +258,22 @@ fn registry(package: &str, current: &str, hours: f64, now: i64) -> Result<Option
 }
 
 /// Update Claude and Cline independently while preserving every Codex runtime.
-/// Parameters: home - validated target home; hours - accepted publication delay; prefix - dedicated Cline prefix.
+/// Registry-driven updates install the pinned versions by default; versions
+/// newer than the pins require the explicit AGENT_AUTOUPDATE_ALLOW_NEWER=1 opt-in.
+/// Parameters: home - validated target home; hours - accepted publication delay; prefix - dedicated Cline prefix; allow_newer - explicit newer-version opt-in.
 /// Returns: None after best-effort independent updates; failures are printed for service diagnostics.
-fn run(home: &Path, hours: f64, prefix: &Path) -> Result<(), String> {
-    eprintln!("home={home:?}, hours={hours:?}, prefix={prefix:?}");
+fn run(home: &Path, hours: f64, prefix: &Path, allow_newer: bool) -> Result<(), String> {
+    eprintln!("home={home:?}, hours={hours:?}, prefix={prefix:?}, allow_newer={allow_newer}");
     require_delay(hours)?;
     crate::npm_prefix::require_prefix(prefix, home)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_secs() as i64;
-    for (package, name) in [("@anthropic-ai/claude-code", "claude"), ("cline", "cline")] {
+    for (package, name, pinned) in [
+        ("@anthropic-ai/claude-code", "claude", CLAUDE_PINNED_VERSION),
+        ("cline", "cline", CLINE_PINNED_VERSION),
+    ] {
         let result: Result<(), String> = (|| {
             let command = home.join(".local/bin").join(name);
             if name == "claude" && require_executable(&command).is_err() {
@@ -230,7 +281,12 @@ fn run(home: &Path, hours: f64, prefix: &Path) -> Result<(), String> {
                 return Ok(());
             }
             let current = installed(&command, home)?;
-            if let Some(version) = registry(package, &current, hours, now)? {
+            let version = if allow_newer {
+                registry(package, &current, hours, now)?
+            } else {
+                pinned_update(&current, pinned)
+            };
+            if let Some(version) = version {
                 if name == "claude" {
                     capture(
                         Command::new("timeout")
@@ -303,17 +359,18 @@ pub fn execute(args: &Args, releases: Option<&Value>) -> Result<(String, bool), 
     match args.action {
         Action::Uninstall => uninstall_timer(&args.home, &systemd, &engine, &config)?,
         Action::Run | Action::Install => {
-            let (saved_hours, saved_prefix) = saved(&args.home)?;
+            let (saved_hours, saved_prefix, saved_allow_newer) = saved(&args.home)?;
             let hours = args.hours.unwrap_or(saved_hours);
             require_delay(hours)?;
+            let allow_newer = allow_newer() || saved_allow_newer;
             let prefix = saved_prefix.unwrap_or_else(|| {
                 args.home
                     .join(".local/share/linux_codex_claude_code_setup/cline-npm")
             });
             if matches!(args.action, Action::Run) {
-                run(&args.home, hours, &prefix)?;
+                run(&args.home, hours, &prefix, allow_newer)?;
             } else {
-                install_timer(&systemd, &engine, &config, &prefix, hours, &args.home)?;
+                install_timer(&systemd, &engine, &config, &prefix, hours, &args.home, allow_newer)?;
             }
         }
         _ => unreachable!("resolved/detected above"),
@@ -335,7 +392,7 @@ fn reload_manager() {
 }
 
 /// Publish native updater assets and silently enable only its user timer.
-/// Parameters: systemd - target user units; engine - installed native updater; config - saved env path; prefix - dedicated Cline prefix; hours - converted delay; home - target account home.
+/// Parameters: systemd - target user units; engine - installed native updater; config - saved env path; prefix - dedicated Cline prefix; hours - converted delay; home - target account home; allow_newer - explicit newer-version opt-in to persist.
 /// Returns: None after writing units and attempting live activation.
 fn install_timer(
     systemd: &Path,
@@ -344,8 +401,9 @@ fn install_timer(
     prefix: &Path,
     hours: f64,
     home: &Path,
+    allow_newer: bool,
 ) -> Result<(), String> {
-    eprintln!("systemd={systemd:?}, engine={engine:?}, config={config:?}, prefix={prefix:?}, hours={hours:?}, home={home:?}");
+    eprintln!("systemd={systemd:?}, engine={engine:?}, config={config:?}, prefix={prefix:?}, hours={hours:?}, home={home:?}, allow_newer={allow_newer}");
     require_delay(hours)?;
     crate::npm_prefix::require_prefix(prefix, home)?;
     publish(
@@ -356,8 +414,9 @@ fn install_timer(
     write_generated(
         config,
         &format!(
-            "AGENT_AUTOUPDATE_DELAY_HOURS={hours}\nCLINE_NPM_PREFIX={}\n",
-            prefix.display()
+            "AGENT_AUTOUPDATE_DELAY_HOURS={hours}\nCLINE_NPM_PREFIX={}\n{ALLOW_NEWER_ENV}={}\n",
+            prefix.display(),
+            if allow_newer { "1" } else { "0" }
         ),
         0o600,
     )?;
@@ -419,4 +478,65 @@ fn uninstall_timer(
     reload_manager();
     eprintln!("None");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    /// The delay floor rejects every value under 24 hours and accepts 24+.
+    /// Parameters: none.
+    /// Returns: None.
+    fn delay_floor_is_twenty_four_hours() {
+        println!("parameters=none");
+        for bad in [0.0, 1.0, 12.0, 23.0, 23.999, -1.0, f64::NAN, f64::INFINITY] {
+            let result = require_delay(bad);
+            assert!(result.is_err(), "delay {bad} must be rejected: {result:?}");
+            assert!(result.unwrap_err().contains("at least 24 hours"));
+        }
+        assert!(require_delay(24.0).is_ok());
+        assert!(require_delay(48.0).is_ok());
+        println!("None");
+    }
+
+    #[test]
+    /// Pinned updates advance only up to the pinned version, never downgrade.
+    /// Parameters: none.
+    /// Returns: None.
+    fn pinned_update_targets_the_pin_only() {
+        println!("parameters=none");
+        assert_eq!(
+            pinned_update("1.2.3", CLAUDE_PINNED_VERSION).as_deref(),
+            Some("2.1.333")
+        );
+        assert_eq!(
+            pinned_update("", CLAUDE_PINNED_VERSION).as_deref(),
+            Some("2.1.333")
+        );
+        assert_eq!(pinned_update("2.1.333", CLAUDE_PINNED_VERSION), None);
+        assert_eq!(pinned_update("3.0.0", CLAUDE_PINNED_VERSION), None);
+        assert_eq!(
+            pinned_update("1.2.3", CLINE_PINNED_VERSION).as_deref(),
+            Some("3.0.76")
+        );
+        assert_eq!(
+            format!("cline@{CLINE_PINNED_VERSION}"),
+            crate::vendors::CLINE_PACKAGE_SPEC
+        );
+        println!("None");
+    }
+
+    #[test]
+    /// Pinned autoupdate constants match the audited registry releases.
+    /// Parameters: none.
+    /// Returns: None.
+    fn pinned_autoupdate_constants_are_present() {
+        println!("parameters=none");
+        assert_eq!(MIN_DELAY_HOURS, 24.0);
+        assert_eq!(CLAUDE_PINNED_VERSION, "2.1.333");
+        assert_eq!(CLINE_PINNED_VERSION, "3.0.76");
+        assert_eq!(ALLOW_NEWER_ENV, "AGENT_AUTOUPDATE_ALLOW_NEWER");
+        println!("None");
+    }
 }
