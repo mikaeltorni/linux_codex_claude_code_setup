@@ -327,7 +327,7 @@ email (it surfaces in the welcome view and `/status`), so nothing is wired for
 Codex rather than relying on a fragile output-redaction hack.
 
 Rich Codex, Claude Code, and Cline display integration belongs in the sibling
-`claude_code_status_bar` repository. Cline already supplies its rich native TUI;
+`linux_coding_agents_status_bar` repository. Cline already supplies its rich native TUI;
 there is no unsupported settings rewrite here.
 
 ## Linux CLI installer verification commands
