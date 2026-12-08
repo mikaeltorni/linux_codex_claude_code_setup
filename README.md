@@ -71,6 +71,25 @@ bash install.sh --select codex_cli,qwen_cli,openrouter_cli
 bash scripts/sync_codex_fork.sh
 ```
 
+### Google Antigravity
+
+The `antigravity_cli` component downloads Antigravity CLI 1.5.26 for x86-64
+glibc Linux and verifies its pinned SHA-256 before extraction. It installs
+under `~/.local/share/linux_codex_claude_code_setup/antigravity`. On a clean
+home it also exposes `~/.local/bin/agy`. An existing independently installed
+`agy` is preserved. Agent Command Center uses the managed binary for `aa`
+and `ag`.
+
+```bash
+bash install.sh --select antigravity_cli
+bash install.sh --reconfigure antigravity_cli
+bash install.sh --detect
+bash install.sh --uninstall antigravity_cli
+```
+
+Authentication is managed by Antigravity. Removal preserves
+`~/.gemini/antigravity-cli` and other Google configuration.
+
 ### Mistral Vibe
 
 The default-on `vibe_cli` component installs Mistral Vibe user-locally with `uv tool install mistral-vibe`; on a clean home it installs `uv` first when necessary. Use `bash install.sh --select vibe_cli` to install it separately. Run `vibe` to sign in with Mistral; the installer does not manage credentials. Component removal leaves `~/.vibe` configuration and authentication in place.
