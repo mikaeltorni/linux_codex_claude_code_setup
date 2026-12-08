@@ -496,7 +496,7 @@ fn codex_source_switches_preserve_the_fork_default() {
     let (root, home, fork, path) = fixture("source-switch");
     executable(&root.join("tools/npm"), r#"#!/bin/bash
 set -eu
-[[ "$*" == *'@openai/codex@latest'* ]] || exit 91
+[[ "$*" == *'@openai/codex@0.172.0'* ]] || exit 91
 stage="$4"
 mkdir -p "$stage/bin" "$stage/lib/node_modules/@openai/codex/bin"
 printf '#!/bin/sh\necho npm-codex\n' > "$stage/lib/node_modules/@openai/codex/bin/codex.js"
