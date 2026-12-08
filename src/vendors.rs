@@ -603,7 +603,22 @@ fn install_antigravity(settings: &Settings) -> Result<(), String> {
         )?;
         let binary = work.join("antigravity");
         require_executable(&binary)?;
-        fs::rename(binary, &raw).map_err(|error| error.to_string())?;
+        let wrapper = work.join("agy");
+        fs::write(
+            &wrapper,
+            r#"#!/bin/sh
+set -eu
+export AGY_CLI_DISABLE_AUTO_UPDATE=true
+binary_dir=$(dirname -- "$(readlink -f -- "$0")")
+exec "$binary_dir/antigravity" "$@"
+"#,
+        )
+        .map_err(|error| error.to_string())?;
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))
+            .map_err(|error| error.to_string())?;
+        fs::rename(binary, settings.prefix.join("antigravity")).map_err(|error| error.to_string())?;
+        fs::rename(wrapper, &raw).map_err(|error| error.to_string())?;
         if fs::symlink_metadata(&destination).is_err() {
             link(&destination, &raw)?;
         }

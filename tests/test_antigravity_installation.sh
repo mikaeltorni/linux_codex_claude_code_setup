@@ -27,3 +27,6 @@ if "$component" detect antigravity_cli --home "$fixture/home"; then
     exit 1
 fi
 "$component" uninstall antigravity_cli --home "$fixture/home"
+
+# The clean-home public command must use the managed update policy.
+rg -F 'export AGY_CLI_DISABLE_AUTO_UPDATE=true' src/vendors.rs
