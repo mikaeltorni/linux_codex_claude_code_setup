@@ -225,3 +225,13 @@ install_vibe_cli() {
   printf '%s\n' "$status" >&2
   return "$status"
 }
+
+# Install the target user's managed Antigravity CLI.
+# Parameters: none. Returns: native lifecycle status.
+install_antigravity_cli() {
+  printf 'parameters=none\n' >&2
+  local status=0
+  run_native_component install antigravity_cli || status=$?
+  printf '%s\n' "$status" >&2
+  return "$status"
+}

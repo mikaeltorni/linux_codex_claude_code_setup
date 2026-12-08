@@ -4,7 +4,7 @@ use crate::instances::require_home;
 use std::path::PathBuf;
 
 pub const USAGE: &str =
-    "setup-component {install|detect|uninstall} {cline_cli|grok_cli|opencode_cli|vibe_cli} [--home PATH]";
+    "setup-component {install|detect|uninstall} {cline_cli|grok_cli|opencode_cli|vibe_cli|antigravity_cli} [--home PATH]";
 
 #[derive(Debug, Clone, Copy)]
 pub enum Action {
@@ -18,6 +18,7 @@ pub enum Vendor {
     Grok,
     Opencode,
     Vibe,
+    Antigravity,
 }
 #[derive(Debug)]
 pub struct Args {
@@ -43,6 +44,7 @@ pub fn parse(tokens: &[String], home: PathBuf) -> Result<Args, String> {
             Some("grok_cli") => Vendor::Grok,
             Some("opencode_cli") => Vendor::Opencode,
             Some("vibe_cli") => Vendor::Vibe,
+            Some("antigravity_cli") => Vendor::Antigravity,
             _ => return Err(USAGE.into()),
         },
         home,

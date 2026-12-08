@@ -33,6 +33,13 @@ const OPENCODE_TARBALL_SHA256: &str =
 /// Legacy opencode.ai/install URL kept as the accepted default value of
 /// OPENCODE_INSTALL_URL; any other value is rejected (the pin fails closed).
 const OPENCODE_LEGACY_INSTALL_URL: &str = "https://opencode.ai/install";
+/// Official Linux x64 build for Antigravity CLI 1.5.26.
+const ANTIGRAVITY_ASSET_URL: &str =
+    "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.26-5842117080252416/linux-x64/cli_linux_x64.tar.gz";
+/// SHA-256 of the archive verified against Google's published SHA-512.
+const ANTIGRAVITY_ASSET_SHA256: &str =
+    "d89c1b6bdb55695f108265deb7c524cf1a2d93a3d325d23376b0c53c385f90b0";
+
 /// Pinned Mistral Vibe tool spec (PyPI mistral-vibe 3.1.5, released 2026-11-24).
 const VIBE_TOOL_SPEC: &str = "mistral-vibe==3.1.5";
 /// Pinned Cline npm spec (cline 3.0.76 on registry.npmjs.org, published
@@ -103,6 +110,12 @@ impl Settings {
                 PathBuf::from(setting("GROK_HOME", &home.join(".grok").to_string_lossy()))
                     .join("config.toml"),
                 setting("GROK_INSTALL_URL", GROK_INSTALL_URL),
+            ),
+            Vendor::Antigravity => (
+                "agy".into(),
+                home.join(".local/share/linux_codex_claude_code_setup/antigravity"),
+                home.join(".gemini/antigravity-cli"),
+                String::new(),
             ),
             Vendor::Vibe => (
                 "vibe".into(),
@@ -225,7 +238,7 @@ fn require_model(settings: &Settings) -> Result<(), String> {
                 require_grok_config(name, key)?;
             }
         }
-        Vendor::Cline | Vendor::Vibe => (),
+        Vendor::Cline | Vendor::Vibe | Vendor::Antigravity => (),
     }
     eprintln!("None");
     Ok(())
@@ -253,9 +266,13 @@ pub(crate) fn require_launcher(destination: &Path, raw: &Path) -> Result<(), Str
 /// Returns: whether a target-user installation is available.
 pub(crate) fn detect(settings: &Settings) -> bool {
     eprintln!("settings={settings:?}");
-    let result = require_executable(&launcher(settings)).is_ok()
-        || require_executable(&settings.prefix.join("bin").join(&settings.command)).is_ok()
-        || require_executable(&settings.prefix.join(&settings.command)).is_ok();
+    let result = matches!(settings.vendor, Vendor::Antigravity)
+        && require_executable(&settings.prefix.join(&settings.command)).is_ok()
+        || !matches!(settings.vendor, Vendor::Antigravity)
+            && (require_executable(&launcher(settings)).is_ok()
+                || require_executable(&settings.prefix.join("bin").join(&settings.command))
+                    .is_ok()
+                || require_executable(&settings.prefix.join(&settings.command)).is_ok());
     eprintln!("{result}");
     result
 }
@@ -561,6 +578,59 @@ fn install_grok(settings: &Settings) -> Result<(), String> {
     Ok(())
 }
 
+/// Stage and publish the verified Antigravity executable.
+/// Parameters: settings - validated target paths.
+/// Returns: None after installation or an error before publishing invalid bytes.
+fn install_antigravity(settings: &Settings) -> Result<(), String> {
+    eprintln!("settings={settings:?}");
+    require_antigravity_platform()?;
+    require_tools(&["curl", "sha256sum", "tar", "timeout"])?;
+    let raw = settings.prefix.join(&settings.command);
+    let destination = launcher(settings);
+    fs::create_dir_all(&settings.prefix).map_err(|error| error.to_string())?;
+    let work = scratch(&settings.prefix, "download")?;
+    let result: Result<(), String> = (|| {
+        let archive = work.join("antigravity.tar.gz");
+        crate::integrity::download(ANTIGRAVITY_ASSET_URL, &archive, &settings.home)?;
+        crate::integrity::require_sha256(&archive, ANTIGRAVITY_ASSET_SHA256)?;
+        capture(
+            Command::new("timeout")
+                .args(["300", "tar", "-xzf"])
+                .arg(&archive)
+                .arg("-C")
+                .arg(&work)
+                .arg("antigravity"),
+        )?;
+        let binary = work.join("antigravity");
+        require_executable(&binary)?;
+        fs::rename(binary, &raw).map_err(|error| error.to_string())?;
+        if fs::symlink_metadata(&destination).is_err() {
+            link(&destination, &raw)?;
+        }
+        Ok(())
+    })();
+    let cleanup = fs::remove_dir_all(&work).map_err(|error| error.to_string());
+    let result = result.and(cleanup);
+    eprintln!("{result:?}");
+    result
+}
+
+/// Require a platform with an audited Antigravity binary.
+/// Parameters: none.
+/// Returns: None on supported Linux targets or a platform error.
+fn require_antigravity_platform() -> Result<(), String> {
+    eprintln!("parameters=none");
+    if !cfg!(all(
+        target_os = "linux",
+        target_arch = "x86_64",
+        target_env = "gnu"
+    )) {
+        return Err("The pinned Antigravity CLI requires x86-64 glibc Linux".into());
+    }
+    eprintln!("None");
+    Ok(())
+}
+
 /// Install the selected optional CLI and merge only its managed configuration.
 /// Parameters: settings - converted vendor and target configuration.
 /// Returns: None after installation, validation and persistent PATH configuration.
@@ -571,6 +641,7 @@ pub(crate) fn install(settings: &Settings) -> Result<(), String> {
     match settings.vendor {
         Vendor::Cline => install_cline(settings)?,
         Vendor::Vibe => install_vibe(settings)?,
+        Vendor::Antigravity => install_antigravity(settings)?,
         Vendor::Grok => install_grok(settings)?,
         Vendor::Opencode => {
             let raw = settings.prefix.join(&settings.command);

@@ -192,3 +192,23 @@ uninstall_vibe_cli() {
   printf '%s\n' "$status" >&2
   return "$status"
 }
+
+# Detect the target user's managed Antigravity CLI.
+# Parameters: none. Returns: native lifecycle status.
+detect_antigravity_cli() {
+  printf 'parameters=none\n' >&2
+  local status=0
+  run_native_component detect antigravity_cli || status=$?
+  printf '%s\n' "$status" >&2
+  return "$status"
+}
+
+# Uninstall the target user's managed Antigravity CLI.
+# Parameters: none. Returns: native lifecycle status.
+uninstall_antigravity_cli() {
+  printf 'parameters=none\n' >&2
+  local status=0
+  run_native_component uninstall antigravity_cli || status=$?
+  printf '%s\n' "$status" >&2
+  return "$status"
+}
