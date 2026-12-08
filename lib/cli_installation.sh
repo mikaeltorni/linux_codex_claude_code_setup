@@ -4,6 +4,13 @@
 source "$(dirname "${BASH_SOURCE[0]}")/setup_generators.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/hook_trust.sh"
 
+# Pinned sha256 of the official https://claude.ai/install.sh script bytes
+# (verified live 2026-12-07). The downloaded installer must match this digest
+# before it is executed; any mismatch refuses the install (fail closed). Plain
+# constant: the value is assigned here, never inherited from the environment,
+# so no env override can weaken the verification.
+CLAUDE_INSTALL_SCRIPT_SHA256=2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44
+
 # Ensure ~/.local/bin is on the target user's PATH via .bashrc (idempotent).
 # The user-local launchers and tracking wrapper live there, so every CLI
 # entrypoint is reachable in new shells regardless of which is installed.
@@ -85,7 +92,7 @@ install_claude_code() {
   # prompt or stalled connection can never hang the child install.sh — a hang
   # here blocks the whole master run and leaves every later repository
   # uninstalled. curl caps its own transfer time; timeout bounds the rest.
-  run_as_target bash -c '
+  run_as_target env CLAUDE_INSTALL_SCRIPT_SHA256="$CLAUDE_INSTALL_SCRIPT_SHA256" bash -c '
     set -euo pipefail
     export PATH="$HOME/.local/bin:$PATH"
     claude_bin="$HOME/.local/bin/claude"
@@ -95,11 +102,22 @@ install_claude_code() {
     fi
     if [[ ! -x "$claude_bin" ]]; then
       # Never pipe a remote script into a shell: download the official installer
-      # to a private mktemp file, then run it with the pinned Claude Code
-      # version 2.1.333 (npm @anthropic-ai/claude-code released 2026-11-30;
-      # the script itself verifies the binary sha256 from its version manifest).
+      # to a private mktemp file, verify its sha256 against the pinned
+      # CLAUDE_INSTALL_SCRIPT_SHA256 digest (fail closed on mismatch), then run
+      # it with the pinned Claude Code version 2.1.333 (npm
+      # @anthropic-ai/claude-code released 2026-11-30; the script itself
+      # verifies the binary sha256 from its version manifest).
       claude_installer="$(mktemp)"
+      trap "rm -f \"$claude_installer\"" EXIT
       curl -fsSL --max-time 300 https://claude.ai/install.sh -o "$claude_installer"
+      claude_actual="$(sha256sum "$claude_installer")"
+      claude_actual="${claude_actual%% *}"
+      if [[ ! "$CLAUDE_INSTALL_SCRIPT_SHA256" =~ ^[0-9a-f]{64}$ ]] \
+        || [[ "${claude_actual,,}" != "$CLAUDE_INSTALL_SCRIPT_SHA256" ]]; then
+        printf "claude.ai/install.sh sha256 mismatch (expected %s, got %s); refusing to run the downloaded installer\n" \
+          "$CLAUDE_INSTALL_SCRIPT_SHA256" "${claude_actual,,}" >&2
+        exit 1
+      fi
       bash "$claude_installer" 2.1.333
       rm -f "$claude_installer"
     fi
