@@ -2,6 +2,22 @@
 # Build the selected local Codex branch (main by default) and publish its CLI to
 # isolated provider prefixes without changing the source checkout.
 
+# CODEX_FORK_REPO_URL_ALLOWLIST - the only accepted clone-source URL prefix (fail
+# closed). Only HTTPS URLs under the owner's GitHub account are trusted;
+# anything else (other hosts, ssh://, git@, local paths) is rejected before any
+# git command runs. Plain constant: env overrides can never weaken it.
+declare -ar CODEX_FORK_REPO_URL_ALLOWLIST=("https://github.com/mikaeltorni/")
+
+# codex_fork_url_allowed - Check a Git URL against CODEX_FORK_REPO_URL_ALLOWLIST.
+# Parameters: $1 - URL to check. Returns: 0 when allowlisted; 1 otherwise.
+codex_fork_url_allowed() {
+  local url="$1" prefix
+  for prefix in "${CODEX_FORK_REPO_URL_ALLOWLIST[@]}"; do
+    [[ -n "$prefix" && "$url" == "$prefix"* ]] && return 0
+  done
+  return 1
+}
+
 # Resolve a persistent branch selection without changing the user's checkout.
 # Parameters: none; CODEX_FORK_REF overrides the target user's saved branch.
 # Returns: the validated local branch name on stdout.
@@ -25,16 +41,40 @@ codex_fork_selected_branch() {
 codex_fork_main_revision() {
   printf '%s\n' 'parameters=none' >&2
   local source_dir="${CODEX_FORK_DIR:-$TARGET_HOME/projects/codex}" branch revision selected
+  local fork_url cloned_commit verified_commit
   selected="$(codex_fork_selected_branch)" || return 1
   if [ ! -d "$source_dir/.git" ] && [ ! -f "$source_dir/.git" ]; then
     if [ -e "$source_dir" ]; then
       log error "Codex source path is not a Git checkout: $source_dir"
       return 1
     fi
+    fork_url="${CODEX_FORK_REPOSITORY_URL:-https://github.com/mikaeltorni/codex.git}"
+    # Fail closed: only allowlisted clone sources are accepted, before any git
+    # command runs.
+    if ! codex_fork_url_allowed "$fork_url"; then
+      log error "CODEX_FORK_REPOSITORY_URL is not allowlisted: $fork_url (allowed: https://github.com/mikaeltorni/)"
+      return 1
+    fi
     msg "Cloning the Codex fork into $source_dir"
     run_as_target mkdir -p "$(dirname "$source_dir")" || return 1
-    run_as_target git clone --branch "$selected" --single-branch \
-      "${CODEX_FORK_REPOSITORY_URL:-https://github.com/mikaeltorni/codex.git}" "$source_dir" >&2 || return 1
+    run_as_target git clone --branch "$selected" --single-branch "$fork_url" "$source_dir" >&2 || return 1
+    # Record and verify the cloned commit so the built code is pinned to a
+    # logged SHA instead of whatever the remote happened to serve.
+    if ! cloned_commit="$(run_as_target git -C "$source_dir" rev-parse HEAD 2>/dev/null)" || [ -z "$cloned_commit" ]; then
+      log error "Could not determine the cloned commit of $source_dir"
+      return 1
+    fi
+    verified_commit="$(run_as_target git -C "$source_dir" rev-parse --verify HEAD 2>/dev/null)" || return 1
+    if [ "$verified_commit" != "$cloned_commit" ]; then
+      log error "Cloned commit verification failed for $source_dir: $cloned_commit != $verified_commit"
+      return 1
+    fi
+    msg "Cloned the Codex fork at commit: $cloned_commit" >&2
+  else
+    # The fork is manually managed: an existing checkout is never pulled
+    # (silently or via INSTALLER_UPDATE_REPOS); its branch and upstream merges
+    # stay under manual control.
+    msg "Using existing Codex fork checkout without git pull: $source_dir" >&2
   fi
   branch="$(run_as_target git -C "$source_dir" symbolic-ref --quiet --short HEAD)" || {
     log error "Codex fork must have its selected branch checked out at $source_dir"

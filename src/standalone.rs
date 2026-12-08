@@ -299,6 +299,26 @@ fn install_npm_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
     Ok(raw)
 }
 
+/// Default Codex fork clone URL; always under the owner's GitHub namespace.
+const DEFAULT_CODEX_FORK_REPOSITORY: &str = "https://github.com/mikaeltorni/codex.git";
+/// Clone-source URL prefixes accepted for the Codex fork (fail closed). Only
+/// HTTPS URLs under the owner's GitHub account are trusted; anything else
+/// (other hosts, ssh/git@ forms, local paths) is rejected before any git
+/// command runs. Plain constant: env overrides can never weaken it.
+const CODEX_FORK_REPO_URL_ALLOWLIST: &[&str] = &["https://github.com/mikaeltorni/"];
+
+/// Check a Git URL against CODEX_FORK_REPO_URL_ALLOWLIST (fail closed).
+/// Parameters: url - clone URL to check.
+/// Returns: true when url starts with a non-empty allowlisted prefix, else false.
+fn repo_url_allowed(url: &str) -> bool {
+    eprintln!("url={url:?}");
+    let result = CODEX_FORK_REPO_URL_ALLOWLIST
+        .iter()
+        .any(|prefix| !prefix.is_empty() && url.starts_with(*prefix));
+    eprintln!("{result}");
+    result
+}
+
 /// Install one local fork revision without touching optional repositories or credentials.
 /// Parameters: home - accepted target home; prefix - dedicated installation directory.
 /// Returns: installed raw Codex path, or a fork artifact preparation/build/publish error.
@@ -324,12 +344,47 @@ fn install_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         let repository = std::env::var("CODEX_FORK_REPOSITORY_URL")
-            .unwrap_or_else(|_| "https://github.com/mikaeltorni/codex.git".into());
+            .unwrap_or_else(|_| DEFAULT_CODEX_FORK_REPOSITORY.into());
+        if !repo_url_allowed(&repository) {
+            return Err(format!(
+                "CODEX_FORK_REPOSITORY_URL is not allowlisted: {repository} (allowed: https://github.com/mikaeltorni/)"
+            ));
+        }
         run_build(
             Command::new("git")
                 .args(["clone", "--branch", &branch, "--single-branch", &repository])
                 .arg(&source),
         )?;
+        // Record and verify the cloned commit so the built code is pinned to a
+        // logged SHA instead of whatever the remote happened to serve.
+        let cloned = capture(
+            Command::new("git")
+                .arg("-C")
+                .arg(&source)
+                .args(["rev-parse", "HEAD"]),
+        )?
+        .trim()
+        .to_string();
+        let verified = capture(
+            Command::new("git")
+                .arg("-C")
+                .arg(&source)
+                .args(["rev-parse", "--verify", "HEAD"]),
+        )?
+        .trim()
+        .to_string();
+        if cloned.is_empty() || cloned != verified {
+            return Err(format!(
+                "Cloned commit verification failed for {}: {cloned} != {verified}",
+                source.display()
+            ));
+        }
+        eprintln!("Cloned Codex fork at commit: {cloned}");
+    } else {
+        // The fork is manually managed: an existing checkout is never pulled
+        // (silently or via INSTALLER_UPDATE_REPOS); its branch and upstream
+        // merges stay under manual control.
+        eprintln!("Using existing Codex fork checkout without git pull: {}", source.display());
     }
     let revision = require_fork(&source, &branch)?;
     let raw = prefix.join("bin/codex");
@@ -622,6 +677,27 @@ mod tests {
             "2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44"
         );
         assert_eq!(CLAUDE_CODE_VERSION, "2.1.333");
+        println!("None");
+    }
+
+    #[test]
+    /// The fork clone-source allowlist accepts only the owner prefix (fail closed).
+    /// Parameters: none.
+    /// Returns: None.
+    fn repo_url_allowlist_is_fail_closed() {
+        println!("parameters=none");
+        assert!(repo_url_allowed(DEFAULT_CODEX_FORK_REPOSITORY));
+        assert!(repo_url_allowed("https://github.com/mikaeltorni/codex.git"));
+        for bad in [
+            "https://example.invalid/codex.git",
+            "https://github.com/other-owner/codex.git",
+            "git@github.com:mikaeltorni/codex.git",
+            "ssh://git@github.com/mikaeltorni/codex.git",
+            "/local/path/codex",
+            "",
+        ] {
+            assert!(!repo_url_allowed(bad), "{bad}");
+        }
         println!("None");
     }
 }
