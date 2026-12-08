@@ -106,7 +106,7 @@ invocation: repeat the npm flag or environment variable when updating or
 reconfiguring npm Codex. An ordinary Codex install without it selects the fork
 again. `--codex-source=npm` and the space-separated form are equivalent.
 
-The npm path runs `npm install -g --prefix STAGING -- @openai/codex@latest`,
+The npm path runs `npm install -g --prefix STAGING -- @openai/codex@0.172.0` (pinned, not `latest`),
 following [OpenAI's npm installation guidance](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex).
 It requires Node.js 16+ and npm, and uses the vendor's prebuilt platform package.
 It does not clone or compile the Codex fork. This repository's Rust management
@@ -346,7 +346,7 @@ tool. The npm package-context tests also require Node.js.
 Run this gate from a standalone checkout for core release checks. Integration checks that read an optional sibling checkout run when that checkout is present.
 
 The npm source change passed the full gate (including 181 Python tests), source
-switching tests, and two real `@openai/codex@latest` installs into an isolated
+switching tests, and two real `@openai/codex@0.172.0` (pinned) installs into an isolated
 local home on 2026-10-21. Codex `0.163.0`, `cx1`/`cx2`/`cx3`, saved hook
 preferences, unchanged fixture credentials/configuration and shell PATH all
 passed. This npm run was local; the VM result below covers the fork source.

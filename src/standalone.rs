@@ -28,6 +28,12 @@ const CLAUDE_INSTALL_SCRIPT_SHA256: &str =
 /// manifest, so this pin is fail-closed and intentionally not env-overridable.
 const CLAUDE_CODE_VERSION: &str = "2.1.333";
 
+/// Pinned official Codex npm version: @openai/codex 0.172.0, released
+/// 2026-11-24 (the newest release at least one week old as of 2026-12-07).
+/// The opt-in npm source installs exactly this version; the pin is
+/// fail-closed and intentionally not env-overridable.
+const CODEX_NPM_VERSION: &str = "0.172.0";
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Component {
     Codex,
@@ -293,7 +299,8 @@ fn install_npm_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
     let raw = prefix.join("bin/codex");
     require_codex_launcher(&home.join(".local/bin/codex"), &raw)?;
     require_tools(&["node", "npm", "timeout"])?;
-    crate::npm_prefix::install_prepared(prefix, "@openai/codex@latest", home, Some("codex"), prepare_npm_codex)?;
+    let spec = format!("@openai/codex@{CODEX_NPM_VERSION}");
+    crate::npm_prefix::install_prepared(prefix, &spec, home, Some("codex"), prepare_npm_codex)?;
     expose_codex(home, &raw)?;
     eprintln!("{raw:?}");
     Ok(raw)
@@ -677,6 +684,17 @@ mod tests {
             "2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44"
         );
         assert_eq!(CLAUDE_CODE_VERSION, "2.1.333");
+        println!("None");
+    }
+
+    #[test]
+    /// The official npm Codex spec is pinned to an exact non-empty version (fail closed).
+    /// Parameters: none.
+    /// Returns: None.
+    fn codex_npm_version_pin_is_present() {
+        println!("parameters=none");
+        assert_eq!(CODEX_NPM_VERSION, "0.172.0");
+        assert!(!CODEX_NPM_VERSION.contains("latest"));
         println!("None");
     }
 
