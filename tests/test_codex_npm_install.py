@@ -25,7 +25,7 @@ def fixture(tmp_path):
 import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
-assert args[-1] == '@openai/codex@latest', args
+assert args[-1] == '@openai/codex@0.172.0', args
 assert args[:3] == ['install', '-g', '--prefix'], args
 if os.environ.get('FAIL_NPM'):
     sys.exit(77)
