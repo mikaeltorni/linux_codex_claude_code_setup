@@ -141,15 +141,17 @@ def test_committed_defaults_cover_every_prompt_plugin() -> None:
 
 
 @pytest.mark.skipif(not PROMPTS.is_dir(), reason="requires the programming_prompts checkout")
-def test_programming_prompts_is_content_only() -> None:
-    """Prompt content has per-plugin manifests but no generated marketplaces.
+def test_programming_prompts_exposes_native_skills_without_marketplaces() -> None:
+    """Verify native skill selection and the boundary around marketplace ownership.
 
     Parameters: none.
     Returns: None.
     """
     print("parameters=none")
-    assert not (PROMPTS / "install.sh").exists()
-    assert not (PROMPTS / "installer").exists()
+    result = run("bash", "install.sh", "--list-components", cwd=PROMPTS)
+    assert result.returncode == 0, result.stderr
+    component_ids = {line.split("\t", 1)[0] for line in result.stdout.splitlines()}
+    assert component_ids == {"codex_skills", "claude_skills"}
     assert not (PROMPTS / "lib" / "plugin_installer.sh").exists()
     assert not (PROMPTS / "scripts" / "sync_plugin_marketplaces.py").exists()
     assert not list(PROMPTS.rglob("marketplace.json"))
