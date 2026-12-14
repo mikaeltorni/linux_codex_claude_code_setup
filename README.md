@@ -267,8 +267,10 @@ and everything else is optional:
   `GROK_MODEL_BASE_URL` together to merge a custom model without replacing
   unrelated `~/.grok/config.toml` settings. Authentication uses the environment
   variable named by `GROK_API_KEY_ENV` (default `XAI_API_KEY`).
-- `opencode_cli` — runs opencode's official `https://opencode.ai/install`
-  installer (binary at `~/.opencode/bin`), links `~/.local/bin/opencode`, and
+- `opencode_cli` verifies the pinned GitHub release against its SHA-256 digest
+  and atomically replaces the executable under `~/.opencode/bin`. Running
+  processes keep their existing binary. New launches use the verified version
+  through `~/.local/bin/opencode`. The installer
   merges installer-managed defaults into `~/.config/opencode/opencode.json`
   without disturbing unrelated keys: the default model (`OPENCODE_MODEL`,
   default `opencode-go/glm-5.2`) and its reasoning variant (`OPENCODE_VARIANT`,
@@ -276,7 +278,7 @@ and everything else is optional:
   built-in agent (`build`, `plan`). It also sets `"permission": "allow"` (yolo
   mode) so opencode auto-approves tool actions. Provider authentication is left
   to opencode's own `opencode auth login` — no API key is read or written.
-  Override `OPENCODE_INSTALL_URL`, `OPENCODE_COMMAND`, `OPENCODE_INSTALL_DIR`, or
+  The download URL is pinned. Override `OPENCODE_COMMAND`, `OPENCODE_INSTALL_DIR`, or
   `OPENCODE_CONFIG_HOME`.
 - `agent_autoupdate` — a systemd **user** timer that, at user-manager startup
   (the first user session after a system reboot) and once a day, updates every
