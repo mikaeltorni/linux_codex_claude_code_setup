@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 
@@ -272,4 +273,27 @@ install_cline_cli && detect_cline_cli && uninstall_cline_cli && ! detect_cline_c
     assert 'permission_mode = "ask"' in config.read_text()
     assert invoke(home, env, "uninstall", "grok_cli").returncode == 0
     assert config.exists()
+    print(None)
+
+
+def test_opencode_reinstall_while_running(tmp_path):
+    """Update an active executable without interrupting its existing process.
+
+    Parameters: tmp_path - isolated installer and executable directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    home, env = vendor_fixture(tmp_path)
+    binary = home / ".opencode/bin/opencode"
+    binary.parent.mkdir(parents=True)
+    shutil.copy("/bin/sleep", binary)
+    with subprocess.Popen([binary, "60"]) as running:
+        try:
+            result = invoke(home, env, "install", "opencode_cli")
+            assert result.returncode == 0, result.stderr
+            assert running.poll() is None
+            version = subprocess.check_output([home / ".local/bin/opencode", "--version"], env=env, text=True)
+            assert version.strip() == "opencode 1.2.3"
+        finally:
+            running.terminate()
     print(None)

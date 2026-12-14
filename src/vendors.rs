@@ -368,10 +368,7 @@ fn install_opencode_pinned(settings: &Settings) -> Result<(), String> {
         require_executable(&binary)?;
         fs::create_dir_all(&settings.prefix).map_err(|e| e.to_string())?;
         let raw = settings.prefix.join(&settings.command);
-        fs::copy(&binary, &raw).map_err(|e| e.to_string())?;
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&raw, fs::Permissions::from_mode(0o755))
-            .map_err(|e| e.to_string())?;
+        crate::files::publish(&raw, &binary, 0o755)?;
         Ok(())
     })();
     fs::remove_dir_all(&work).map_err(|e| e.to_string())?;
