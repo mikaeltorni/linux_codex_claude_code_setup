@@ -5,25 +5,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// Allocate an isolated home, fork and executable fixture directory.
-/// Parameters: label - unique case name.
-/// Returns: fixture root, home, local fork and child PATH.
-fn fixture(label: &str) -> (PathBuf, PathBuf, PathBuf, String) {
-    println!("label={label:?}");
-    let root = std::env::temp_dir().join(format!("setup-install-{label}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
-    let home = root.join("home with spaces");
-    let fork = root.join("fork");
-    let tools = root.join("tools");
-    for path in [&home, &tools, &fork.join("codex-rs")] {
-        fs::create_dir_all(path).unwrap();
-    }
-    fs::write(
-        fork.join("codex-rs/Cargo.toml"),
-        "[workspace]\nmembers=[]\n",
-    )
-    .unwrap();
-    fs::write(fork.join(".gitignore"), "codex-rs/target/\n").unwrap();
+/// Initialize the fixture fork as a committed git repository on branch main.
+/// Parameters: fork - fixture fork checkout directory.
+/// Returns: None after the fixture commit exists.
+fn init_fixture_git(fork: &Path) {
+    println!("fork={fork:?}");
     for args in [
         vec!["init", "-q", "-b", "main"],
         vec!["add", "."],
@@ -38,12 +24,20 @@ fn fixture(label: &str) -> (PathBuf, PathBuf, PathBuf, String) {
         ],
     ] {
         assert!(Command::new("git")
-            .current_dir(&fork)
+            .current_dir(fork)
             .args(args)
             .status()
             .unwrap()
             .success());
     }
+    println!("None");
+}
+
+/// Write the mocked cargo that fabricates a release codex binary per build.
+/// Parameters: tools - fixture executable directory.
+/// Returns: None after the stub is executable.
+fn write_cargo_stub(tools: &Path) {
+    println!("tools={tools:?}");
     executable(
         &tools.join("cargo"),
         r#"#!/bin/bash
@@ -69,6 +63,14 @@ if [[ "$*" == *codex-code-mode-host* ]]; then
 fi
 "#,
     );
+    println!("None");
+}
+
+/// Write the mocked curl that serves the pinned claude.ai installer fixture.
+/// Parameters: tools - fixture executable directory.
+/// Returns: None after the stub is executable.
+fn write_curl_stub(tools: &Path) {
+    println!("tools={tools:?}");
     executable(
         &tools.join("curl"),
         r#"#!/bin/bash
@@ -91,6 +93,14 @@ done
 exit 93
 "#,
     );
+    println!("None");
+}
+
+/// Write the mocked sha256sum that reports the pinned digest for the marked fixture download.
+/// Parameters: tools - fixture executable directory.
+/// Returns: None after the stub is executable.
+fn write_sha256sum_stub(tools: &Path) {
+    println!("tools={tools:?}");
     // Report the pinned claude.ai/install.sh digest for the marked fixture
     // download; delegate every other file to the real coreutils sha256sum so
     // tampered content genuinely fails the pin.
@@ -105,6 +115,32 @@ else
 fi
 "#,
     );
+    println!("None");
+}
+
+/// Allocate an isolated home, fork and executable fixture directory.
+/// Parameters: label - unique case name.
+/// Returns: fixture root, home, local fork and child PATH.
+fn fixture(label: &str) -> (PathBuf, PathBuf, PathBuf, String) {
+    println!("label={label:?}");
+    let root = std::env::temp_dir().join(format!("setup-install-{label}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let home = root.join("home with spaces");
+    let fork = root.join("fork");
+    let tools = root.join("tools");
+    for path in [&home, &tools, &fork.join("codex-rs")] {
+        fs::create_dir_all(path).unwrap();
+    }
+    fs::write(
+        fork.join("codex-rs/Cargo.toml"),
+        "[workspace]\nmembers=[]\n",
+    )
+    .unwrap();
+    fs::write(fork.join(".gitignore"), "codex-rs/target/\n").unwrap();
+    init_fixture_git(&fork);
+    write_cargo_stub(&tools);
+    write_curl_stub(&tools);
+    write_sha256sum_stub(&tools);
     let path = format!("{}:{}", tools.display(), std::env::var("PATH").unwrap());
     let result = (root, home, fork, path);
     println!("{result:?}");

@@ -326,16 +326,23 @@ fn repo_url_allowed(url: &str) -> bool {
     result
 }
 
-/// Install one local fork revision without touching optional repositories or credentials.
-/// Parameters: home - accepted target home; prefix - dedicated installation directory.
-/// Returns: installed raw Codex path, or a fork artifact preparation/build/publish error.
-fn install_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
-    eprintln!("home={home:?}, prefix={prefix:?}");
-    crate::npm_prefix::require_prefix(prefix, home)?;
-    require_tools(&["git", "cargo", "cc", "cmake", "pkg-config"])?;
-    let source = std::env::var_os("CODEX_FORK_DIR")
+/// Resolve the fork checkout directory from CODEX_FORK_DIR or the default projects path.
+/// Parameters: home - accepted target home.
+/// Returns: the selected fork checkout directory.
+fn fork_source_dir(home: &Path) -> PathBuf {
+    eprintln!("home={home:?}");
+    let result = std::env::var_os("CODEX_FORK_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join("projects/codex"));
+    eprintln!("{result:?}");
+    result
+}
+
+/// Resolve and validate the selected fork branch from env, the saved selection, or main.
+/// Parameters: home - accepted target home.
+/// Returns: the accepted branch name, or a git ref-format/read error.
+fn resolve_fork_branch(home: &Path) -> Result<String, String> {
+    eprintln!("home={home:?}");
     let selection = home.join(".config/linux_codex_claude_code_setup/codex-fork-ref");
     let branch = match std::env::var("CODEX_FORK_REF") {
         Ok(value) => value,
@@ -346,6 +353,15 @@ fn install_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
         },
     };
     capture(Command::new("git").args(["check-ref-format", "--branch", &branch]))?;
+    eprintln!("{branch:?}");
+    Ok(branch)
+}
+
+/// Clone the allowlisted fork when missing and verify the cloned commit; never pull an existing checkout.
+/// Parameters: source - fork checkout directory; branch - accepted branch name.
+/// Returns: None after the checkout exists at a verified commit, or a clone/verification error.
+fn ensure_fork_checkout(source: &Path, branch: &str) -> Result<(), String> {
+    eprintln!("source={source:?}, branch={branch:?}");
     if !source.exists() {
         if let Some(parent) = source.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -359,15 +375,15 @@ fn install_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
         }
         run_build(
             Command::new("git")
-                .args(["clone", "--branch", &branch, "--single-branch", &repository])
-                .arg(&source),
+                .args(["clone", "--branch", branch, "--single-branch", &repository])
+                .arg(source),
         )?;
         // Record and verify the cloned commit so the built code is pinned to a
         // logged SHA instead of whatever the remote happened to serve.
         let cloned = capture(
             Command::new("git")
                 .arg("-C")
-                .arg(&source)
+                .arg(source)
                 .args(["rev-parse", "HEAD"]),
         )?
         .trim()
@@ -375,7 +391,7 @@ fn install_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
         let verified = capture(
             Command::new("git")
                 .arg("-C")
-                .arg(&source)
+                .arg(source)
                 .args(["rev-parse", "--verify", "HEAD"]),
         )?
         .trim()
@@ -393,6 +409,75 @@ fn install_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
         // merges stay under manual control.
         eprintln!("Using existing Codex fork checkout without git pull: {}", source.display());
     }
+    eprintln!("None");
+    Ok(())
+}
+
+/// Build the selected fork revision and publish the raw and code-mode-host binaries.
+/// Parameters: source - verified fork checkout; home - accepted target home; prefix - dedicated installation directory; revision - accepted commit hash; raw - installed raw Codex path.
+/// Returns: None after publishing, or a build/publication error.
+fn build_fork(source: &Path, home: &Path, prefix: &Path, revision: &str, raw: &Path) -> Result<(), String> {
+    eprintln!("source={source:?}, home={home:?}, prefix={prefix:?}, revision={revision:?}, raw={raw:?}");
+    let raw = raw.to_path_buf();
+    let host_manifest = source.join("codex-rs/code-mode-host/Cargo.toml");
+    let needs_host = host_manifest.is_file();
+    let workspace = source.join("codex-rs");
+    let mut build = Command::new("cargo");
+    if needs_host {
+        require_tools(&["python3"])?;
+        build.envs(v8_environment(source, home)?);
+    }
+    build
+        .current_dir(&workspace)
+        .env("HOME", home)
+        .env("STABLE_GIT_COMMIT", revision)
+        .args([
+            "build",
+            "--release",
+            "--locked",
+            "-p",
+            "codex-cli",
+            "--bin",
+            "codex",
+        ]);
+    if needs_host {
+        build.args([
+            "-p",
+            "codex-code-mode-host",
+            "--bin",
+            "codex-code-mode-host",
+        ]);
+    }
+    run_build(&mut build)?;
+    let build_directory = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
+    let target = workspace.join(build_directory).join("release");
+    require_executable(&target.join("codex"))?;
+    if needs_host {
+        require_executable(&target.join("codex-code-mode-host"))?;
+    }
+    publish(&raw, &target.join("codex"), 0o755)?;
+    if needs_host {
+        publish(
+            &prefix.join("bin/codex-code-mode-host"),
+            &target.join("codex-code-mode-host"),
+            0o755,
+        )?;
+    }
+    write_generated(&prefix.join("codex-fork-revision"), &format!("{revision}\n"), 0o600)?;
+    eprintln!("None");
+    Ok(())
+}
+
+/// Install one local fork revision without touching optional repositories or credentials.
+/// Parameters: home - accepted target home; prefix - dedicated installation directory.
+/// Returns: installed raw Codex path, or a fork artifact preparation/build/publish error.
+fn install_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
+    eprintln!("home={home:?}, prefix={prefix:?}");
+    crate::npm_prefix::require_prefix(prefix, home)?;
+    require_tools(&["git", "cargo", "cc", "cmake", "pkg-config"])?;
+    let source = fork_source_dir(home);
+    let branch = resolve_fork_branch(home)?;
+    ensure_fork_checkout(&source, &branch)?;
     let revision = require_fork(&source, &branch)?;
     let raw = prefix.join("bin/codex");
     let launcher = home.join(".local/bin/codex");
@@ -405,49 +490,7 @@ fn install_codex(home: &Path, prefix: &Path) -> Result<PathBuf, String> {
         || crate::preferences::require_runtime(&raw).is_err()
         || needs_host && require_executable(&prefix.join("bin/codex-code-mode-host")).is_err()
     {
-        let workspace = source.join("codex-rs");
-        let mut build = Command::new("cargo");
-        if needs_host {
-            require_tools(&["python3"])?;
-            build.envs(v8_environment(&source, home)?);
-        }
-        build
-            .current_dir(&workspace)
-            .env("HOME", home)
-            .env("STABLE_GIT_COMMIT", &revision)
-            .args([
-                "build",
-                "--release",
-                "--locked",
-                "-p",
-                "codex-cli",
-                "--bin",
-                "codex",
-            ]);
-        if needs_host {
-            build.args([
-                "-p",
-                "codex-code-mode-host",
-                "--bin",
-                "codex-code-mode-host",
-            ]);
-        }
-        run_build(&mut build)?;
-        let build_directory = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
-        let target = workspace.join(build_directory).join("release");
-        require_executable(&target.join("codex"))?;
-        if needs_host {
-            require_executable(&target.join("codex-code-mode-host"))?;
-        }
-        publish(&raw, &target.join("codex"), 0o755)?;
-        if needs_host {
-            publish(
-                &prefix.join("bin/codex-code-mode-host"),
-                &target.join("codex-code-mode-host"),
-                0o755,
-            )?;
-        }
-        write_generated(&marker, &format!("{revision}\n"), 0o600)?;
+        build_fork(&source, home, prefix, &revision, &raw)?;
     }
     expose_codex(home, &raw)?;
     eprintln!("{raw:?}");
