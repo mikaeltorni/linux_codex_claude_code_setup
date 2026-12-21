@@ -167,7 +167,7 @@ fn run(home: &Path, fork: &Path, path: &str, args: &[&str]) -> Output {
         .env_remove("SUDO_USER")
         .env("PATH", path)
         .env("CODEX_FORK_DIR", fork)
-        .env("SETUP_SOURCE_DIR", env!("CARGO_MANIFEST_DIR"))
+        .env("CCS_SETUP_SOURCE_DIR", env!("CARGO_MANIFEST_DIR"))
         .args(args)
         .output()
         .unwrap();
@@ -619,7 +619,7 @@ fn codex_uses_configured_cargo_target_directory() {
                 .env("PATH", &path)
                 .env("CODEX_FORK_DIR", &fork)
                 .env("CARGO_TARGET_DIR", &target)
-                .env("SETUP_SOURCE_DIR", env!("CARGO_MANIFEST_DIR"))
+                .env("CCS_SETUP_SOURCE_DIR", env!("CARGO_MANIFEST_DIR"))
                 .args(["--barebones", "--select", "codex_cli"])
                 .output()
                 .unwrap();

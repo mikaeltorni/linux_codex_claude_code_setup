@@ -65,7 +65,7 @@ pub(crate) fn settings(kind: Kind, home: &Path) -> Result<Settings, String> {
     };
     let path =
         |name: &str, default: PathBuf| std::env::var_os(name).map(PathBuf::from).unwrap_or(default);
-    let source = std::env::var_os("SETUP_SOURCE_DIR")
+    let source = std::env::var_os("CCS_SETUP_SOURCE_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join("projects/linux_codex_claude_code_setup"));
     let env_file = [

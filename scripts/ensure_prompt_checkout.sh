@@ -3,7 +3,7 @@
 set -euo pipefail
 TARGET_HOME="$1"
 PROGRAMMING_PROMPTS_DIR="$2"
-PROGRAMMING_PROMPTS_REPOSITORY="$3"
+CCS_PROGRAMMING_PROMPTS_REPOSITORY="$3"
 TARGET_USER="${SUDO_USER:-${USER:-$(id -un)}}"
 TARGET_UID="$(id -u "$TARGET_USER")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,14 +14,14 @@ USER_BUS="unix:path=$RUNTIME_DIR/bus"
 source "$SCRIPT_DIR/.installer-support/bootstrap.sh"
 isc_load_helpers
 
-# The clone URL is built from PROGRAMMING_PROMPTS_REPOSITORY (owner/repo form).
+# The clone URL is built from CCS_PROGRAMMING_PROMPTS_REPOSITORY (owner/repo form).
 # Fail closed: only the owner's own GitHub namespace is accepted — a strict
 # owner/repo shape (no extra path segments, traversal, or other hosts) AND the
 # shared ISC_REPO_URL_ALLOWLIST check on the final URL must both pass before any
 # git command runs.
-repo_url="https://github.com/${PROGRAMMING_PROMPTS_REPOSITORY}.git"
+repo_url="https://github.com/${CCS_PROGRAMMING_PROMPTS_REPOSITORY}.git"
 repo_allowed=0
-if [[ "$PROGRAMMING_PROMPTS_REPOSITORY" =~ ^mikaeltorni/[A-Za-z0-9._-]+$ ]]; then
+if [[ "$CCS_PROGRAMMING_PROMPTS_REPOSITORY" =~ ^mikaeltorni/[A-Za-z0-9._-]+$ ]]; then
   if declare -F isc_repo_url_allowed >/dev/null 2>&1; then
     if isc_repo_url_allowed "$repo_url"; then
       repo_allowed=1
@@ -33,7 +33,7 @@ if [[ "$PROGRAMMING_PROMPTS_REPOSITORY" =~ ^mikaeltorni/[A-Za-z0-9._-]+$ ]]; the
   fi
 fi
 if [[ "$repo_allowed" != "1" ]]; then
-  echo "WARN: PROGRAMMING_PROMPTS_REPOSITORY is not allowlisted: ${PROGRAMMING_PROMPTS_REPOSITORY} (allowed: https://github.com/mikaeltorni/)" >&2
+  echo "WARN: CCS_PROGRAMMING_PROMPTS_REPOSITORY is not allowlisted: ${CCS_PROGRAMMING_PROMPTS_REPOSITORY} (allowed: https://github.com/mikaeltorni/)" >&2
   exit 1
 fi
 

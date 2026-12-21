@@ -64,12 +64,12 @@ def test_native_timer_lifecycle_preserves_cli_data_and_units(tmp_path):
         assert result.returncode == 0, result.stderr
     config_env = home / ".config/linux_codex_claude_code_setup/autoupdate.env"
     saved_env = config_env.read_text(encoding="utf-8")
-    assert "AGENT_AUTOUPDATE_DELAY_HOURS=24" in saved_env, saved_env
-    assert "AGENT_AUTOUPDATE_ALLOW_NEWER=0" in saved_env, saved_env
-    opted = subprocess.run([str(binary), "install", "--home", str(home)], env=dict(env, AGENT_AUTOUPDATE_ALLOW_NEWER="1"), capture_output=True, text=True)
+    assert "CCS_AUTOUPDATE_DELAY_HOURS=24" in saved_env, saved_env
+    assert "CCS_AUTOUPDATE_ALLOW_NEWER=0" in saved_env, saved_env
+    opted = subprocess.run([str(binary), "install", "--home", str(home)], env=dict(env, CCS_AUTOUPDATE_ALLOW_NEWER="1"), capture_output=True, text=True)
     assert opted.returncode == 0, opted.stderr
     saved_env = config_env.read_text(encoding="utf-8")
-    assert "AGENT_AUTOUPDATE_ALLOW_NEWER=1" in saved_env, saved_env
+    assert "CCS_AUTOUPDATE_ALLOW_NEWER=1" in saved_env, saved_env
     assert not legacy.exists()
     service = home / ".config/systemd/user/agent-autoupdate.service"
     assert "agent-autoupdate" in service.read_text() and "python" not in service.read_text()
@@ -125,7 +125,7 @@ prefix=""'''))
     # The explicit opt-in switches back to registry-driven newer releases.
     (home / "claude-calls").unlink()
     (home / "vendor-calls").unlink()
-    result = subprocess.run([str(ROOT / "target/release/agent-autoupdate"), "run", "--home", str(home)], env=dict(env, AGENT_AUTOUPDATE_ALLOW_NEWER="1"), capture_output=True, text=True)
+    result = subprocess.run([str(ROOT / "target/release/agent-autoupdate"), "run", "--home", str(home)], env=dict(env, CCS_AUTOUPDATE_ALLOW_NEWER="1"), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     calls = (home / "claude-calls").read_text()
     assert "install 1.2.4" in calls, calls

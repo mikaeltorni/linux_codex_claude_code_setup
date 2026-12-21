@@ -19,8 +19,8 @@ pub(crate) const CLAUDE_PINNED_VERSION: &str = "2.1.333";
 /// 2026-11-26. Registry-driven updates install cline@3.0.76 by default.
 const CLINE_PINNED_VERSION: &str = "3.0.76";
 /// Environment opt-in that allows registry-driven updates to versions newer
-/// than the pinned ones (AGENT_AUTOUPDATE_ALLOW_NEWER=1).
-const ALLOW_NEWER_ENV: &str = "AGENT_AUTOUPDATE_ALLOW_NEWER";
+/// than the pinned ones (CCS_AUTOUPDATE_ALLOW_NEWER=1).
+const ALLOW_NEWER_ENV: &str = "CCS_AUTOUPDATE_ALLOW_NEWER";
 
 #[derive(Debug)]
 pub enum Action {
@@ -104,7 +104,7 @@ fn require_delay(hours: f64) -> Result<(), String> {
     eprintln!("hours={hours:?}");
     if !hours.is_finite() || hours < MIN_DELAY_HOURS {
         return Err(format!(
-            "delay must be finite and at least {MIN_DELAY_HOURS} hours (AGENT_AUTOUPDATE_DELAY_HOURS)"
+            "delay must be finite and at least {MIN_DELAY_HOURS} hours (CCS_AUTOUPDATE_DELAY_HOURS)"
         ));
     }
     eprintln!("None");
@@ -202,14 +202,14 @@ fn saved(home: &Path) -> Result<(f64, Option<PathBuf>, bool), String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e.to_string()),
     };
-    let mut hours = std::env::var("AGENT_AUTOUPDATE_DELAY_HOURS").unwrap_or_else(|_| "24".into());
+    let mut hours = std::env::var("CCS_AUTOUPDATE_DELAY_HOURS").unwrap_or_else(|_| "24".into());
     let mut allow = std::env::var(ALLOW_NEWER_ENV).unwrap_or_else(|_| "0".into());
     let mut prefix = std::env::var_os("CLINE_NPM_PREFIX").map(PathBuf::from);
     for line in text.lines() {
         if let Some((key, value)) = line.trim().split_once('=') {
             let value = value.trim().trim_matches(['\'', '"']);
             match key {
-                "AGENT_AUTOUPDATE_DELAY_HOURS" => hours = value.into(),
+                "CCS_AUTOUPDATE_DELAY_HOURS" => hours = value.into(),
                 "CLINE_NPM_PREFIX" => prefix = Some(PathBuf::from(value)),
                 _ if key == ALLOW_NEWER_ENV => allow = value.into(),
                 _ => (),
@@ -259,7 +259,7 @@ fn registry(package: &str, current: &str, hours: f64, now: i64) -> Result<Option
 
 /// Update Claude and Cline independently while preserving every Codex runtime.
 /// Registry-driven updates install the pinned versions by default; versions
-/// newer than the pins require the explicit AGENT_AUTOUPDATE_ALLOW_NEWER=1 opt-in.
+/// newer than the pins require the explicit CCS_AUTOUPDATE_ALLOW_NEWER=1 opt-in.
 /// Parameters: home - validated target home; hours - accepted publication delay; prefix - dedicated Cline prefix; allow_newer - explicit newer-version opt-in.
 /// Returns: None after best-effort independent updates; failures are printed for service diagnostics.
 fn run(home: &Path, hours: f64, prefix: &Path, allow_newer: bool) -> Result<(), String> {
@@ -414,7 +414,7 @@ fn install_timer(
     write_generated(
         config,
         &format!(
-            "AGENT_AUTOUPDATE_DELAY_HOURS={hours}\nCLINE_NPM_PREFIX={}\n{ALLOW_NEWER_ENV}={}\n",
+            "CCS_AUTOUPDATE_DELAY_HOURS={hours}\nCLINE_NPM_PREFIX={}\n{ALLOW_NEWER_ENV}={}\n",
             prefix.display(),
             if allow_newer { "1" } else { "0" }
         ),
@@ -536,7 +536,7 @@ mod tests {
         assert_eq!(MIN_DELAY_HOURS, 24.0);
         assert_eq!(CLAUDE_PINNED_VERSION, "2.1.333");
         assert_eq!(CLINE_PINNED_VERSION, "3.0.76");
-        assert_eq!(ALLOW_NEWER_ENV, "AGENT_AUTOUPDATE_ALLOW_NEWER");
+        assert_eq!(ALLOW_NEWER_ENV, "CCS_AUTOUPDATE_ALLOW_NEWER");
         println!("None");
     }
 }

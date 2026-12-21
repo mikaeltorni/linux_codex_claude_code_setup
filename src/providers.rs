@@ -207,8 +207,8 @@ fn read_runtime(home: &Path, alias: &str) -> Result<Runtime, String> {
 fn delegate_to_acc(kind: Kind, home: &Path, alias: &str, arguments: &[OsString]) -> Option<Result<(), String>> {
     eprintln!("kind={kind:?}, home={home:?}, alias={alias:?}, arguments={arguments:?}");
     let dispatcher = home.join(".local/bin/agent-command-center");
-    if std::env::var("AGENT_COMMAND_CENTER_SESSION_RUN").as_deref() == Ok("1")
-        || std::env::var("AGENT_COMMAND_CENTER_RAW_LAUNCH").as_deref() == Ok("1")
+    if std::env::var("ACC_SESSION_RUN").as_deref() == Ok("1")
+        || std::env::var("ACC_RAW_LAUNCH").as_deref() == Ok("1")
         || require_executable(&dispatcher).is_err()
     {
         eprintln!("None");

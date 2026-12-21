@@ -135,7 +135,7 @@ def test_wrapper_delegates_a_raw_launch_to_agent_command_center(tmp_path: Path) 
         "printf '%s\\n' \"$@\" > " + str(dispatch_file) + "\n"
         "while [ \"$#\" -gt 0 ] && [ \"$1\" != \"--\" ]; do shift; done\n"
         "shift\n"
-        "AGENT_COMMAND_CENTER_RAW_LAUNCH=1 exec \"$@\"\n",
+        "ACC_RAW_LAUNCH=1 exec \"$@\"\n",
         encoding="utf-8",
     )
     dispatcher.chmod(0o755)
@@ -169,6 +169,6 @@ def test_plain_provider_launchers_use_acc_raw_launch() -> None:
     """
     print("parameters=none")
     source = (ROOT / "src/providers.rs").read_text(encoding="utf-8")
-    for marker in ("raw-launch", "--kind", "qwen", "openrouter", "AGENT_COMMAND_CENTER_SESSION_RUN", "AGENT_COMMAND_CENTER_RAW_LAUNCH"):
+    for marker in ("raw-launch", "--kind", "qwen", "openrouter", "ACC_SESSION_RUN", "ACC_RAW_LAUNCH"):
         assert marker in source, marker
     print(None)

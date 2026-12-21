@@ -11,7 +11,7 @@ fn main() -> ExitCode {
     let result = (|| {
         standalone::run_as_target().map_err(|e| (1, e))?;
         let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-        let root = std::env::var_os("SETUP_SOURCE_DIR")
+        let root = std::env::var_os("CCS_SETUP_SOURCE_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join("projects/linux_codex_claude_code_setup"));
         let args = prompts::parse(&std::env::args().skip(1).collect::<Vec<_>>(), home, root)

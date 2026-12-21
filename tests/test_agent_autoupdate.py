@@ -45,7 +45,7 @@ def test_lifecycle_functions_and_units_are_defined() -> None:
     assert 'source "$SCRIPT_DIR/lib/agent_autoupdate.sh"' in install
     assert "agent-autoupdate.timer" in lib
     assert "agent-autoupdate.service" in lib
-    assert "AGENT_AUTOUPDATE_ALLOW_NEWER" in lib
+    assert "CCS_AUTOUPDATE_ALLOW_NEWER" in lib
     native = (ROOT / "src/autoupdate.rs").read_text()
     assert '"enable",' in native and '"--now",' in native
     assert "QWEN_CODEX_NPM_PREFIX" not in lib
@@ -56,7 +56,7 @@ def test_lifecycle_functions_and_units_are_defined() -> None:
     assert '"cline"' in native
     assert '"2.1.333"' in native
     assert '"3.0.76"' in native
-    assert "AGENT_AUTOUPDATE_ALLOW_NEWER" in native
+    assert "CCS_AUTOUPDATE_ALLOW_NEWER" in native
     assert "MIN_DELAY_HOURS" in native
     print(None)
 
@@ -115,7 +115,7 @@ def test_updater_preserves_every_installed_codex_prefix(tmp_path: Path) -> None:
     (config_dir / "autoupdate.env").write_text(
         "\n".join(
             [
-                "AGENT_AUTOUPDATE_DELAY_HOURS=24",
+                "CCS_AUTOUPDATE_DELAY_HOURS=24",
                 f"CODEX_NPM_PREFIX={prefixes['main']}",
                 f"QWEN_CODEX_NPM_PREFIX={prefixes['qwen']}",
                 f"OPENROUTER_CODEX_NPM_PREFIX={prefixes['openrouter']}",

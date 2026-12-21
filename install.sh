@@ -19,7 +19,7 @@ RUNTIME_DIR="/run/user/${TARGET_UID}"
 DISPLAY_VAL="${DISPLAY:-:0}"
 USER_BUS="unix:path=${RUNTIME_DIR}/bus"
 PROGRAMMING_PROMPTS_DIR="${PROGRAMMING_PROMPTS_DIR:-$TARGET_HOME/projects/programming_prompts}"
-PROGRAMMING_PROMPTS_REPOSITORY="${PROGRAMMING_PROMPTS_REPOSITORY:-mikaeltorni/programming_prompts}"
+CCS_PROGRAMMING_PROMPTS_REPOSITORY="${CCS_PROGRAMMING_PROMPTS_REPOSITORY:-mikaeltorni/programming_prompts}"
 PROGRAMMING_PROMPTS_MARKETPLACE="programming-prompts"
 PROGRAMMING_PROMPTS_MARKETPLACE_DIR="${PROGRAMMING_PROMPTS_MARKETPLACE_DIR:-$TARGET_HOME/.local/share/linux_codex_claude_code_setup/programming-prompts-marketplace}"
 # Space-separated list of Codex config homes that receive the programming_prompts
