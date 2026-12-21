@@ -115,8 +115,8 @@ def test_generated_codex_wrapper_waits_instead_of_exiting_127(tmp_path: Path) ->
         env={
             "HOME": str(home),
             "PATH": "/usr/bin:/bin",
-            "CODEX_AGENT_SKIP_TRACKER": "1",
-            "AGENT_COMMAND_CENTER_RAW_LAUNCH": "1",
+            "ACC_SKIP_TRACKER": "1",
+            "ACC_RAW_LAUNCH": "1",
         },
     )
     publisher.join()

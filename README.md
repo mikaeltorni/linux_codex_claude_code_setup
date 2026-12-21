@@ -58,6 +58,30 @@ See [OpenAI's Codex CLI guide](https://learn.chatgpt.com/docs/codex/cli) and [An
 
 `default.json` is the committed source of truth for the programming-prompts marketplace and per-skill defaults. Claude Code registers the owner's [programming-prompts plugin catalog](https://github.com/mikaeltorni/programming_prompts) through `extraKnownMarketplaces`, and the installer enables plugins explicitly for both products. The local Codex fork is the default source; use `--codex-source npm` for the prebuilt package or `CODEX_INSTALL_SOURCE=npm` with the full installer.
 
+## Environment variables
+
+This repository owns the `CCS_*` environment namespace. The installer passes
+`CCS_AUTOUPDATE_*` into the native autoupdater, which persists them into
+`~/.config/linux_codex_claude_code_setup/autoupdate.env`; before writing, the
+installer (`lib/agent_autoupdate.sh`) prints a notice when a variable already
+exists in the current environment, `~/.bashrc`/`~/.profile`/`~/.zshrc`,
+`/etc/environment`, the systemd user environment, or that env file.
+Agent Command Center variables are consumed under their `ACC_*` names. Upstream
+product variables (`CODEX_*`, `CLAUDE_*`, `CLINE_*`, `GROK_*`, `OPENCODE_*`,
+`QWEN_CODEX_*`, `OPENROUTER_*`, `NVIDIA_*`, `OPENROUTER_API_KEY`, …) are owned by
+their respective products and are not renamed here.
+
+| Variable | Meaning | Default | Where read/written |
+| --- | --- | --- | --- |
+| `CCS_AUTOUPDATE_DELAY_HOURS` | Hours a release must be published before the autoupdate timer installs it | `24` | read `src/autoupdate.rs`; passed by `lib/agent_autoupdate.sh`; persisted to `~/.config/linux_codex_claude_code_setup/autoupdate.env` |
+| `CCS_AUTOUPDATE_ALLOW_NEWER` | `1` allows registry updates beyond the pinned versions | `0` | read `src/autoupdate.rs` (`ALLOW_NEWER_ENV`); passed by `lib/agent_autoupdate.sh`; persisted to `autoupdate.env` |
+| `CCS_PROGRAMMING_PROMPTS_REPOSITORY` | `owner/repo` of the programming-prompts catalog clone (allowlisted to the owner's namespace) | `mikaeltorni/programming_prompts` | read `src/prompt_config.rs`; set in `install.sh`; used by `scripts/ensure_prompt_checkout.sh`, `lib/plugin_installation.sh` |
+| `CCS_SETUP_SOURCE_DIR` | Source-distribution directory used when the binaries run outside the checkout | `~/projects/linux_codex_claude_code_setup` | read `src/provider_config.rs`, `src/prompt_config.rs`, `src/bin/setup-prompts.rs`; set by `lib/setup_generators.sh`, `lib/plugin_installation.sh` |
+| `CCS_PROMPT_DEFAULTS_FILE` | `default.json` path for `setup-prompts install-defaults` | `$SCRIPT_DIR/default.json` | read `lib/plugin_installation.sh` |
+| `CCS_VM_TEST_HOME` | Retained evidence directory for a VM verification run | `tmp/vm-verification-<timestamp>-<pid>` under the repo | read `scripts/verify_vm.sh` |
+| `ACC_SESSION_RUN`, `ACC_RAW_LAUNCH` | ACC session markers that suppress wrapper re-dispatch (owned by linux_agent_command_center) | unset | read `src/providers.rs`, `src/prompt_config.rs`, `lib/codex_wrapper.sh` |
+| `ACC_LABEL`, `ACC_RUN_ID`, `ACC_LMSTUDIO_MODEL`, `ACC_SKIP_TRACKER`, `ACC_PROJECT_PATH`, `ACC_PROJECT_NAME`, `ACC_INSTANCE`, `ACC_DISPLAY`, `ACC_QUEUE_ID` | ACC tracker launch context exported by the Codex wrapper (owned by linux_agent_command_center) | various | exported in `lib/codex_wrapper.sh` |
+
 ## Linux CLI usage and examples
 
 ```bash
@@ -285,7 +309,7 @@ and everything else is optional:
   installed Claude Code and Cline runtime to the newest stable release that
   has been published for at least 24 hours. Codex stays on its separately
   selected fork or npm installation. Tune the delay via
-  `AGENT_AUTOUPDATE_DELAY_HOURS` in
+  `CCS_AUTOUPDATE_DELAY_HOURS` in
   `~/.config/linux_codex_claude_code_setup/autoupdate.env`.
 - `codex_history_sync` — installs `codexsync`, a non-destructive union merge of
   Codex chat history across every provider home (`~/.codex`, `~/.codex-qwen`,
@@ -576,7 +600,7 @@ unsupported exchanges fail while retaining the previous tree.
 bash scripts/install_programming_plugins.sh
 bash scripts/install_programming_plugins.sh verify
 
-SETUP_SOURCE_DIR="$PWD" setup-prompts install-defaults \
+CCS_SETUP_SOURCE_DIR="$PWD" setup-prompts install-defaults \
   --defaults "$PWD/default.json" \
   --prompts-root "$HOME/projects/programming_prompts"
 
@@ -619,10 +643,10 @@ existing `.codex-*` homes and registers standalone skills in the shared Codex
 directory. New Codex homes discover them there. Use `--` to end option parsing
 when a literal operand starts with a dash.
 
-Keep the source distribution available: `SETUP_SOURCE_DIR` locates its
+Keep the source distribution available: `CCS_SETUP_SOURCE_DIR` locates its
 checkout/authentication bridge and default catalog when installed elsewhere.
 Repository clone/update authentication remains delegated to the shared
-`ensure_linked_repository` helper. `PROGRAMMING_PROMPTS_REPOSITORY` overrides
+`ensure_linked_repository` helper. `CCS_PROGRAMMING_PROMPTS_REPOSITORY` overrides
 the catalog repository selection. Existing non-Git content directories can be
 used directly through `--prompts-root`.
 
@@ -671,7 +695,7 @@ bash scripts/verify_vm.sh
 It installs twice into a new isolated home, provisions three Codex and two
 Claude accounts, checks all seven CLI/alias version commands, checks the native
 instance engine, and verifies that ACC and programming-prompts were not cloned.
-`VM_TEST_HOME` selects a retained evidence directory; `CARGO_HOME` and
+`CCS_VM_TEST_HOME` selects a retained evidence directory; `CARGO_HOME` and
 `RUSTUP_HOME` can point to the VM's existing toolchain cache. Login/API calls are
 not part of this installation smoke test. Local release checks do not establish
 that a VM run has passed.

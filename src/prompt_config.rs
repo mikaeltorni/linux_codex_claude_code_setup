@@ -69,7 +69,7 @@ impl Context {
             catalog: args.marketplace.clone(),
             defaults_path: args.defaults.clone(),
             name: defaults["marketplace"]["name"].as_str().unwrap().into(),
-            repository: std::env::var("PROGRAMMING_PROMPTS_REPOSITORY")
+            repository: std::env::var("CCS_PROGRAMMING_PROMPTS_REPOSITORY")
                 .ok()
                 .filter(|value| !value.is_empty())
                 .unwrap_or_else(|| {
@@ -132,8 +132,8 @@ impl Context {
             .arg(binary)
             .args(args)
             .env("HOME", &self.home)
-            .env("AGENT_COMMAND_CENTER_RAW_LAUNCH", "1")
-            .env("CODEX_AGENT_SKIP_TRACKER", "1")
+            .env("ACC_RAW_LAUNCH", "1")
+            .env("ACC_SKIP_TRACKER", "1")
             .env("ATTS_SUPPRESS_ANNOUNCEMENTS", "1");
         if let Some(home) = home {
             command.env("CODEX_HOME", home);
@@ -228,7 +228,7 @@ impl Context {
 fn require_checkout_bridge(path: &Path) -> Result<(), String> {
     eprintln!("path={path:?}");
     if !path.is_file() {
-        return Err(format!("missing shared repository checkout bridge {}; run from the source distribution or set SETUP_SOURCE_DIR",path.display()));
+        return Err(format!("missing shared repository checkout bridge {}; run from the source distribution or set CCS_SETUP_SOURCE_DIR",path.display()));
     }
     eprintln!("None");
     Ok(())

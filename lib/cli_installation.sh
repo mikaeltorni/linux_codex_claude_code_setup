@@ -202,7 +202,7 @@ install_opencode_cli() {
 }
 # install_codex_plain_launcher - expose the isolated fork binary as plain codex.
 # A previously installed tracking-aware wrapper (a regular script that starts
-# codex-agent-tracker and exports CODEX_AGENT_RUN_ID) is preserved: replacing it
+# codex-agent-tracker and exports ACC_RUN_ID) is preserved: replacing it
 # with the plain symlink on a codex_cli rerun/upgrade silently kills the Codex
 # start/finish TTS announcements. Deliberately restoring the plain launcher is
 # still possible by uninstalling the codex_wrapper component first.

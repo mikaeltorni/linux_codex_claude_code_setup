@@ -2,7 +2,7 @@
 # Run on the test VM: install twice into an isolated home, then probe all aliases.
 set -euo pipefail
 vm_source_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-vm_test_home="${VM_TEST_HOME:-$vm_source_root/tmp/vm-verification-$(date +%Y%m%d-%H%M%S)-$$}"
+vm_test_home="${CCS_VM_TEST_HOME:-$vm_source_root/tmp/vm-verification-$(date +%Y%m%d-%H%M%S)-$$}"
 vm_cargo_home="${CARGO_HOME:-$HOME/.cargo}"
 vm_rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
 vm_test_path="$vm_cargo_home/bin:/usr/local/bin:/usr/bin:/bin"

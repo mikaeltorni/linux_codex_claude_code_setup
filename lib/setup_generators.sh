@@ -162,7 +162,7 @@ run_provider_owner() {
   printf 'action=%s, kind=%s\n' "$1" "$2" >&2
   local bin status=0
   bin="$(generators_release_bin setup-provider)" || return 1
-  run_as_target env SETUP_SOURCE_DIR="$SCRIPT_DIR" \
+  run_as_target env CCS_SETUP_SOURCE_DIR="$SCRIPT_DIR" \
     QWEN_CODEX_HOME="${QWEN_CODEX_HOME:-$TARGET_HOME/.codex-qwen}" \
     QWEN_CODEX_NPM_PREFIX="${QWEN_CODEX_NPM_PREFIX:-$TARGET_HOME/.local/codex-qwen}" \
     QWEN_CODEX_LMSTUDIO_MODEL="${QWEN_CODEX_LMSTUDIO_MODEL:-qwen3.8-27b}" \

@@ -96,7 +96,7 @@ fi
         path = tools / name
         path.write_text(body)
         path.chmod(0o755)
-    env = dict(HOME=str(home), PATH=f"{tools}:/usr/bin:/bin", SETUP_SOURCE_DIR=str(ROOT), LANG="C.UTF-8",
+    env = dict(HOME=str(home), PATH=f"{tools}:/usr/bin:/bin", CCS_SETUP_SOURCE_DIR=str(ROOT), LANG="C.UTF-8",
                OPENCODE_FIXTURE_TARBALL=str(fixture_tarball), OPENCODE_PINNED_SHA256=pinned_opencode_sha256)
     for name in ("SUDO_USER", "SUDO_UID", "SUDO_GID", "OPENCODE_CONFIG_HOME", "OPENCODE_INSTALL_DIR", "CLINE_NPM_PREFIX", "GROK_HOME", "GROK_INSTALL_URL", "GROK_CHANNEL", "GROK_VERSION", "GROK_MODEL_NAME", "GROK_MODEL_ID", "GROK_MODEL_BASE_URL"):
         env.pop(name, None)

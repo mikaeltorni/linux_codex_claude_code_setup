@@ -50,7 +50,7 @@ process.exit(Number(process.env.FIXTURE_EXIT ?? 0));
         (package / 'package.json').unlink()
 ''')
     npm.chmod(0o755)
-    env = {"HOME": str(home), "PATH": f"{tools}:/usr/bin:/bin", "SETUP_SOURCE_DIR": str(ROOT)}
+    env = {"HOME": str(home), "PATH": f"{tools}:/usr/bin:/bin", "CCS_SETUP_SOURCE_DIR": str(ROOT)}
     result = (home, env)
     print(result)
     return result
@@ -191,13 +191,13 @@ def test_shared_installer_routes_npm_source(tmp_path):
     print(f"tmp_path={tmp_path}")
     home, env = fixture(tmp_path)
     script = '''
-source "$SETUP_SOURCE_DIR/lib/cli_installation.sh"
+source "$CCS_SETUP_SOURCE_DIR/lib/cli_installation.sh"
 # Run a fixture target command. Parameters: all - command tokens. Returns: child status.
 run_as_target() { printf 'args=%s\\n' "$*" >&2; "$@"; local result=$?; printf '%s\\n' "$result" >&2; return "$result"; }
 # Reuse built fixture tools. Parameters: none. Returns: success.
 build_setup_generators() { printf 'parameters=none\\n0\\n' >&2; }
 ensure_codex_binary
-source "$SETUP_SOURCE_DIR/lib/codex_reserve_policy.sh"
+source "$CCS_SETUP_SOURCE_DIR/lib/codex_reserve_policy.sh"
 configure_codex_reserve_switch
 '''
     result = subprocess.run(["bash", "-c", script], env={**env, "SCRIPT_DIR": str(ROOT), "TARGET_HOME": str(home), "CODEX_INSTALL_SOURCE": "npm"}, capture_output=True, text=True)
