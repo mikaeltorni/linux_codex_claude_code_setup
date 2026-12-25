@@ -373,8 +373,8 @@ def test_installer_logging_contract_is_explicit() -> None:
     assert "def get_logger(" in python_logging
     assert "def log_call(" in python_logging
     assert "configure_logger" not in python_logging
-    assert "Claude Code install latest failed" in cli
-    assert "Claude Code update failed" in cli
+    claude = (ROOT / "src/claude.rs").read_text(encoding="utf-8")
+    assert "Claude update failed; retaining the installed executable" in claude
     print(None)
 
 

@@ -13,6 +13,7 @@ pub mod standalone;
 
 mod process;
 pub(crate) mod integrity;
+mod claude;
 pub mod components;
 mod vendors;
 pub mod preferences;

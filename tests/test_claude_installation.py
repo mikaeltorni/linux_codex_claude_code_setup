@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -10,8 +11,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Pinned sha256 of the official https://claude.ai/install.sh script bytes
-# (verified live 2026-12-07); must match lib/cli_installation.sh and
-# src/standalone.rs.
+# (verified live 2026-12-07); must match src/claude.rs.
 CLAUDE_SCRIPT_SHA256 = "2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44"
 
 
@@ -55,6 +55,7 @@ def test_claude_install_never_reuses_binary_outside_target_home(tmp_path: Path) 
     """A sandbox install must not update Claude from an inherited host PATH."""
 
     target_home = tmp_path / "target-home"
+    target_home.mkdir()
     fake_bin = tmp_path / "fake-bin"
     external_bin = tmp_path / "external-bin"
     fake_bin.mkdir()
@@ -137,6 +138,7 @@ def test_claude_install_refuses_a_script_sha256_mismatch(tmp_path: Path) -> None
 
     print(f"tmp_path={tmp_path}")
     target_home = tmp_path / "target-home"
+    target_home.mkdir()
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
     _write_sha256sum_stub(fake_bin)
@@ -179,15 +181,58 @@ install_claude_code
     print(None)
 
 
-def test_claude_script_pin_is_a_plain_constant_in_shell_and_rust() -> None:
-    """The claude.ai/install.sh sha256 pin is a plain constant in both install paths.
+def test_claude_script_pin_is_a_plain_constant_in_rust() -> None:
+    """The claude.ai/install.sh sha256 pin is a plain constant with one owner.
 
     Args: none.
     """
 
     print("parameters=none")
     cli = (REPO_ROOT / "lib/cli_installation.sh").read_text(encoding="utf-8")
-    assert f"CLAUDE_INSTALL_SCRIPT_SHA256={CLAUDE_SCRIPT_SHA256}" in cli
-    standalone = (REPO_ROOT / "src/standalone.rs").read_text(encoding="utf-8")
-    assert f'"{CLAUDE_SCRIPT_SHA256}"' in standalone
+    assert "claude.ai/install.sh" not in cli
+    native = (REPO_ROOT / "src/claude.rs").read_text(encoding="utf-8")
+    assert f'"{CLAUDE_SCRIPT_SHA256}"' in native
+    print(None)
+
+
+def test_claude_lifecycle_preserves_user_settings(tmp_path: Path) -> None:
+    """Detect and uninstall use only the target launcher and keep user settings.
+
+    Parameters: tmp_path - isolated target home.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    launcher = tmp_path / ".local/bin/claude"
+    launcher.parent.mkdir(parents=True)
+    settings = tmp_path / ".claude/settings.json"
+    settings.parent.mkdir()
+    settings.write_text(
+        json.dumps({"theme": "dark", "env": {"CLAUDE_CODE_HIDE_ACCOUNT_INFO": "1", "KEEP": "x"}}),
+        encoding="utf-8",
+    )
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
+
+    def run(action: str) -> int:
+        """Run one lifecycle action.
+
+        Parameters: action - public lifecycle operation.
+        Returns: process exit status.
+        """
+        print(f"action={action}")
+        result = subprocess.run(
+            [str(REPO_ROOT / "target/release/setup-component"), action, "claude_code"],
+            env=env, capture_output=True, text=True, check=False,
+        )
+        print(result)
+        return result.returncode
+
+    assert run("detect") == 1
+    _write_executable(launcher, "#!/bin/sh\n")
+    assert run("detect") == 0
+    assert run("uninstall") == 0
+    assert run("detect") == 1
+    assert run("uninstall") == 0
+    assert json.loads(settings.read_text(encoding="utf-8")) == {
+        "theme": "dark", "env": {"KEEP": "x"},
+    }
     print(None)

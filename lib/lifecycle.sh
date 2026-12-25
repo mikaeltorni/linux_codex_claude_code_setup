@@ -20,9 +20,15 @@ detect_codex_wrapper() {
   [ -f "$f" ] && ! [ -L "$f" ] && grep -q 'codex-agent-tracker' "$f" 2>/dev/null
 }
 
-# detect_claude_code - true when the claude binary is installed for the user.
+# detect_claude_code - true when claude is installed for the target user.
+# Parameters: none; target paths come from the installer environment.
+# Returns: native lifecycle status.
 detect_claude_code() {
-  [ -x "$TARGET_HOME/.local/bin/claude" ] || run_as_target bash -lc 'command -v claude >/dev/null 2>&1'
+  printf 'parameters=none\n' >&2
+  local status=0
+  run_native_component detect claude_code || status=$?
+  printf '%s\n' "$status" >&2
+  return "$status"
 }
 
 # detect_cline_cli - true when either the managed isolated Cline binary or a
@@ -101,17 +107,16 @@ uninstall_codex_wrapper() {
   fi
 }
 
-# uninstall_claude_code - remove the user-local claude binary. Leaves ~/.claude
-# user configuration intact apart from clearing the installer-managed
-# hide-account-info demo setting (best effort).
+# uninstall_claude_code - remove the launcher, keep ~/.claude configuration.
+# Parameters: none; target paths come from the installer environment.
+# Returns: native lifecycle status.
 uninstall_claude_code() {
+  printf 'parameters=none\n' >&2
   msg "Removing Claude Code binary (leaving ~/.claude config intact)"
-  run_as_target rm -f "$TARGET_HOME/.local/bin/claude"
-  if [ -f "$TARGET_HOME/.claude/settings.json" ]; then
-    run_as_target_plugin_defaults \
-      --defaults "$SCRIPT_DIR/default.json" claude-hide-account --disable \
-      "$TARGET_HOME/.claude/settings.json" || true
-  fi
+  local status=0
+  run_native_component uninstall claude_code || status=$?
+  printf '%s\n' "$status" >&2
+  return "$status"
 }
 
 

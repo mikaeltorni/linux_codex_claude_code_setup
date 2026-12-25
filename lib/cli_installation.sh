@@ -4,13 +4,6 @@
 source "$(dirname "${BASH_SOURCE[0]}")/setup_generators.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/hook_trust.sh"
 
-# Pinned sha256 of the official https://claude.ai/install.sh script bytes
-# (verified live 2026-12-07). The downloaded installer must match this digest
-# before it is executed; any mismatch refuses the install (fail closed). Plain
-# constant: the value is assigned here, never inherited from the environment,
-# so no env override can weaken the verification.
-CLAUDE_INSTALL_SCRIPT_SHA256=2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44
-
 # Ensure ~/.local/bin is on the target user's PATH via .bashrc (idempotent).
 # The user-local launchers and tracking wrapper live there, so every CLI
 # entrypoint is reachable in new shells regardless of which is installed.
@@ -86,54 +79,16 @@ install_codex_wrapper_component() {
   ensure_local_bin_on_path
 }
 
+# install_claude_code - Install or update the pinned Claude Code CLI natively.
+# Parameters: none; installer target comes from the environment.
+# Returns: native component installation status.
 install_claude_code() {
+  printf 'parameters=none\n' >&2
   msg "Installing Claude Code"
-  # stdin is detached (</dev/null) and every network/CLI step is time-boxed so a
-  # prompt or stalled connection can never hang the child install.sh — a hang
-  # here blocks the whole master run and leaves every later repository
-  # uninstalled. curl caps its own transfer time; timeout bounds the rest.
-  run_as_target env CLAUDE_INSTALL_SCRIPT_SHA256="$CLAUDE_INSTALL_SCRIPT_SHA256" bash -c '
-    set -euo pipefail
-    export PATH="$HOME/.local/bin:$PATH"
-    claude_bin="$HOME/.local/bin/claude"
-    if [[ -L "$claude_bin" && ! -e "$claude_bin" ]]; then
-      printf "%s\n" "Removing dangling Claude Code launcher: $claude_bin" >&2
-      rm -f "$claude_bin"
-    fi
-    if [[ ! -x "$claude_bin" ]]; then
-      # Never pipe a remote script into a shell: download the official installer
-      # to a private mktemp file, verify its sha256 against the pinned
-      # CLAUDE_INSTALL_SCRIPT_SHA256 digest (fail closed on mismatch), then run
-      # it with the pinned Claude Code version 2.1.333 (npm
-      # @anthropic-ai/claude-code released 2026-11-30; the script itself
-      # verifies the binary sha256 from its version manifest).
-      claude_installer="$(mktemp)"
-      trap "rm -f \"$claude_installer\"" EXIT
-      curl -fsSL --max-time 300 https://claude.ai/install.sh -o "$claude_installer"
-      claude_actual="$(sha256sum "$claude_installer")"
-      claude_actual="${claude_actual%% *}"
-      if [[ ! "$CLAUDE_INSTALL_SCRIPT_SHA256" =~ ^[0-9a-f]{64}$ ]] \
-        || [[ "${claude_actual,,}" != "$CLAUDE_INSTALL_SCRIPT_SHA256" ]]; then
-        printf "claude.ai/install.sh sha256 mismatch (expected %s, got %s); refusing to run the downloaded installer\n" \
-          "$CLAUDE_INSTALL_SCRIPT_SHA256" "${claude_actual,,}" >&2
-        exit 1
-      fi
-      bash "$claude_installer" 2.1.333
-      rm -f "$claude_installer"
-    fi
-    [[ -x "$claude_bin" ]] || { echo "Claude Code installation failed" >&2; exit 1; }
-    timeout 300 "$claude_bin" install latest ||
-      printf "%s\n" "Claude Code install latest failed; continuing with the installed binary" >&2
-    timeout 300 "$claude_bin" update ||
-      printf "%s\n" "Claude Code update failed; continuing with the installed binary" >&2
-  ' </dev/null
-  # Demo mode: hide the signed-in account email/org from the Claude Code UI via
-  # its native, documented CLAUDE_CODE_HIDE_ACCOUNT_INFO=1 env var, merged into
-  # settings.json without disturbing other user settings. Codex has no equivalent
-  # mechanism, so it is intentionally left unwired.
-  run_as_target_plugin_defaults \
-    --defaults "$SCRIPT_DIR/default.json" claude-hide-account \
-    "$TARGET_HOME/.claude/settings.json"
+  local status=0
+  run_native_component install claude_code || status=$?
+  printf '%s\n' "$status" >&2
+  return "$status"
 }
 
 # install_cline_cli - Install Cline into an isolated, user-owned npm prefix and
