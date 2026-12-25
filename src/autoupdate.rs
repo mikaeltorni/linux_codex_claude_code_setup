@@ -27,6 +27,7 @@ pub enum Action {
     Run,
     Install,
     Detect,
+    Notices,
     Uninstall,
     Resolve {
         installed: String,
@@ -48,9 +49,10 @@ pub fn parse(tokens: &[String], home: PathBuf) -> Result<Args, String> {
     eprintln!("tokens={tokens:?}, home={home:?}");
     let mut result = Args { home, hours: None, action: match tokens.first().map(String::as_str) {
         None | Some("run") => Action::Run, Some("install") => Action::Install,
-        Some("detect") => Action::Detect, Some("uninstall") => Action::Uninstall,
+        Some("detect") => Action::Detect,
+        Some("notices") => Action::Notices, Some("uninstall") => Action::Uninstall,
         Some("resolve") if tokens.len() == 4 => Action::Resolve { installed: tokens[1].clone(), hours: tokens[2].parse().map_err(|_| "delay must be numeric")?, now: tokens[3].parse().map_err(|_| "now must be Unix seconds")? },
-        _ => return Err("agent-autoupdate {run|install|detect|uninstall} [--home PATH] [--delay-hours HOURS]; resolve INSTALLED HOURS NOW_UNIX".into()),
+        _ => return Err("agent-autoupdate {run|install|detect|notices|uninstall} [--home PATH] [--delay-hours HOURS]; resolve INSTALLED HOURS NOW_UNIX".into()),
     }};
     if !matches!(result.action, Action::Resolve { .. }) {
         let mut rest = tokens.iter().skip(1);
@@ -345,6 +347,14 @@ pub fn execute(args: &Args, releases: Option<&Value>) -> Result<(String, bool), 
     }
     let systemd = args.home.join(".config/systemd/user");
     let timer = systemd.join("agent-autoupdate.timer");
+    if matches!(args.action, Action::Notices) {
+        for notice in crate::autoupdate_notices::collect(&args.home) {
+            eprintln!("{notice}");
+        }
+        let result = (String::new(), true);
+        eprintln!("{result:?}");
+        return Ok(result);
+    }
     if matches!(args.action, Action::Detect) {
         let result = (String::new(), timer.is_file());
         eprintln!("{result:?}");

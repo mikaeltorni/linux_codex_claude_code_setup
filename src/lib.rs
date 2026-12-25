@@ -19,6 +19,7 @@ mod vendors;
 pub mod preferences;
 pub mod npm_prefix;
 pub mod autoupdate;
+mod autoupdate_notices;
 pub mod providers;
 mod provider_config;
 mod provider_install;
