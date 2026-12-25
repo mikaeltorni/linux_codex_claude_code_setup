@@ -259,11 +259,14 @@ and everything else is optional:
   command inherited from another home is never reused. Cline is installed into
   an isolated user-owned npm prefix and linked as `~/.local/bin/cline`, matching
   its official `npm install -g cline` package without requiring sudo.
-  By default, `codex_cli` builds the checked-out `main` branch of the user's
-  `~/projects/codex` fork and installs its binary under a user-owned prefix.
+  `codex_cli` builds the committed local `main` ref of the user's
+  `~/projects/codex` fork and installs its CLI and code-mode host under a
+  user-owned prefix. It builds a temporary snapshot, so other checked-out
+  branches and uncommitted work remain untouched.
   The installer clones a missing fork but never fetches, pulls, or merges an
   existing checkout. When `main` changes, the next install rebuilds it with
-  visible Cargo progress and records the source revision.
+  visible Cargo progress and records the source revision. The host build uses
+  the fork's checksum-verified V8 artifacts.
   Run `bash scripts/sync_codex_fork.sh` to check and deploy that revision to
   all four installed Codex instances without reinstalling other CLIs.
   Select the official npm source with `CODEX_INSTALL_SOURCE=npm`, or the
