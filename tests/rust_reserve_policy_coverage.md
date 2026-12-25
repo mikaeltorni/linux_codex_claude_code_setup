@@ -20,6 +20,5 @@ Every case uses a fresh temporary home; no model turn or live config is touched.
 Operands are text paths; numeric conversion/range validation is inapplicable.
 RPC waiting is bounded in production; native errors are injected at the external
 process boundary, while success cases drive the real installed native editor.
-The old Python policy remains a reference, with its retained four public tests.
 Normal successful Rust output is empty, replacing incidental Python entry traces;
 the installer consumes exit status and the TOML result, never those traces.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the selected local Codex branch (main by default) and publish its CLI to
+# Build the locally maintained Codex main branch and publish its CLI to
 # isolated provider prefixes without changing the source checkout.
 
 # CODEX_FORK_REPO_URL_ALLOWLIST - the only accepted clone-source URL prefix (fail
@@ -35,12 +35,11 @@ codex_fork_selected_branch() {
   printf '%s\n' "$selected"
 }
 
-# Validate the selected local checkout and print its committed revision.
-# Parameters: none; source and branch selection come from installer environment.
-# Returns: selected commit on stdout, or nonzero for an unavailable/dirty checkout.
+# codex_fork_main_revision - Resolve the selected local ref without touching the
+# user's current branch, worktree, or uncommitted source changes.
 codex_fork_main_revision() {
   printf '%s\n' 'parameters=none' >&2
-  local source_dir="${CODEX_FORK_DIR:-$TARGET_HOME/projects/codex}" branch revision selected
+  local source_dir="${CODEX_FORK_DIR:-$TARGET_HOME/projects/codex}" revision selected
   local fork_url cloned_commit verified_commit
   selected="$(codex_fork_selected_branch)" || return 1
   if [ ! -d "$source_dir/.git" ] && [ ! -f "$source_dir/.git" ]; then
@@ -55,7 +54,7 @@ codex_fork_main_revision() {
       log error "CODEX_FORK_REPOSITORY_URL is not allowlisted: $fork_url (allowed: https://github.com/mikaeltorni/)"
       return 1
     fi
-    msg "Cloning the Codex fork into $source_dir"
+    msg "Cloning the Codex fork into $source_dir" >&2
     run_as_target mkdir -p "$(dirname "$source_dir")" || return 1
     run_as_target git clone --branch "$selected" --single-branch "$fork_url" "$source_dir" >&2 || return 1
     # Record and verify the cloned commit so the built code is pinned to a
@@ -76,45 +75,49 @@ codex_fork_main_revision() {
     # stay under manual control.
     msg "Using existing Codex fork checkout without git pull: $source_dir" >&2
   fi
-  branch="$(run_as_target git -C "$source_dir" symbolic-ref --quiet --short HEAD)" || {
-    log error "Codex fork must have its selected branch checked out at $source_dir"
-    return 1
-  }
-  if [ "$branch" != "$selected" ] || [ ! -f "$source_dir/codex-rs/Cargo.toml" ] \
-      || ! run_as_target git -C "$source_dir" diff --quiet HEAD -- codex-rs; then
-    log error "Codex fork must have a clean codex-rs tree on $selected: $source_dir"
+  if ! run_as_target git -C "$source_dir" cat-file -e refs/heads/"$selected":codex-rs/Cargo.toml; then
+    log error "Codex fork has no buildable selected local branch: $source_dir"
     return 1
   fi
-  revision="$(run_as_target git -C "$source_dir" rev-parse --verify HEAD)" || return 1
+  revision="$(run_as_target git -C "$source_dir" rev-parse --verify refs/heads/"$selected")" || return 1
   printf '%s\n' "$revision"
 }
 
-# codex_fork_publish_binary PREFIX SOURCE REVISION - Atomically replace an
-# isolated runtime binary and record exactly which fork revision produced it.
+# codex_fork_publish_binary PREFIX CLI HOST REVISION - Replace the CLI and its
+# code-mode host before recording the fork revision that produced both.
 codex_fork_publish_binary() {
-  local prefix="$1" source_binary="$2" revision="$3"
+  local prefix="$1" source_binary="$2" source_host="$3" revision="$4"
   local destination="$prefix/bin/codex" staged="$prefix/bin/.codex.$$"
+  local host_destination="$prefix/bin/codex-code-mode-host" staged_host="$prefix/bin/.codex-code-mode-host.$$"
   local marker="$prefix/codex-fork-revision" staged_marker="$prefix/.codex-fork-revision.$$"
   run_as_target mkdir -p "$prefix/bin" || return 1
   run_as_target install -m 0755 "$source_binary" "$staged" || return 1
-  run_as_target mv -fT "$staged" "$destination" || {
+  run_as_target install -m 0755 "$source_host" "$staged_host" || {
     run_as_target rm -f "$staged"
     return 1
   }
+  run_as_target mv -fT "$staged" "$destination" || {
+    run_as_target rm -f "$staged" "$staged_host"
+    return 1
+  }
+  run_as_target mv -fT "$staged_host" "$host_destination" || return 1
   printf '%s\n' "$revision" | run_as_target tee "$staged_marker" >/dev/null || return 1
   run_as_target mv -fT "$staged_marker" "$marker" || return 1
   msg "Installed Codex fork main revision ${revision:0:12} at $destination" >&2
 }
 
-# codex_fork_install_main - Build the fork's checked-out main revision only
-# when it differs from the installed main binary. Cargo progress stays visible.
+# codex_fork_install_main - Build the fork's committed main revision only when
+# it differs from the installed binary. A snapshot leaves feature work untouched.
 codex_fork_install_main() (
   local source_dir="${CODEX_FORK_DIR:-$TARGET_HOME/projects/codex}"
   local prefix="${CODEX_NPM_PREFIX:-$TARGET_HOME/.local/share/linux_codex_claude_code_setup/npm}"
-  local revision current="" built_binary="$source_dir/codex-rs/target/release/codex"
+  local build_root="$TARGET_HOME/.cache/linux_codex_claude_code_setup/codex-main"
+  local revision current="" built_binary="$build_root/target/release/codex" snapshot="" cli_source=""
+  local built_host="$build_root/target/release/codex-code-mode-host"
+  local v8_archive="${RUSTY_V8_ARCHIVE:-}" v8_binding="${RUSTY_V8_SRC_BINDING_PATH:-}" v8_paths="" target=""
   local lock_file="$TARGET_HOME/.local/share/linux_codex_claude_code_setup/codex-fork-build.lock"
   local lock_fd
-  apt_install ca-certificates curl git build-essential cmake pkg-config util-linux 1>&2 || return 1
+  apt_install ca-certificates curl git build-essential cmake pkg-config python3 util-linux 1>&2 || return 1
   run_as_target mkdir -p "$(dirname "$lock_file")" || return 1
   run_as_target touch "$lock_file" || return 1
   exec {lock_fd}<>"$lock_file"
@@ -123,7 +126,8 @@ codex_fork_install_main() (
   if [ -f "$prefix/codex-fork-revision" ]; then
     current="$(run_as_target cat "$prefix/codex-fork-revision")" || return 1
   fi
-  if [ "$current" != "$revision" ] || [ ! -x "$prefix/bin/codex" ]; then
+  if [ "$current" != "$revision" ] || [ ! -x "$prefix/bin/codex" ] || [ -L "$prefix/bin/codex" ] \
+      || [ ! -x "$prefix/bin/codex-code-mode-host" ] || [ -L "$prefix/bin/codex-code-mode-host" ]; then
     if ! run_as_target env TARGET_HOME="$TARGET_HOME" bash -c 'command -v cargo >/dev/null 2>&1 || [ -x "$TARGET_HOME/.cargo/bin/cargo" ]'; then
       msg "Installing Rust toolchain bootstrap for Codex fork build" >&2
       run_as_target bash -c '
@@ -145,11 +149,39 @@ codex_fork_install_main() (
         "$installer" -y --default-toolchain stable --profile minimal --no-modify-path
       ' >&2 || return 1
     fi
+    run_as_target mkdir -p "$build_root" || return 1
+    snapshot="$(run_as_target mktemp -d "$build_root/source.XXXXXX")" || return 1
+    trap 'run_as_target rm -rf "$snapshot"' EXIT
+    msg "Preparing committed Codex fork main revision ${revision:0:12}" >&2
+    run_as_target git -C "$source_dir" archive --format=tar "$revision" |
+      run_as_target tar -x -C "$snapshot" || return 1
+    if [ -n "$v8_archive" ] || [ -n "$v8_binding" ]; then
+      if [ ! -f "$v8_archive" ] || [ ! -f "$v8_binding" ]; then
+        log error "RUSTY_V8_ARCHIVE and RUSTY_V8_SRC_BINDING_PATH must both name existing files"
+        return 1
+      fi
+    else
+      target="$(run_as_target env TARGET_HOME="$TARGET_HOME" bash -c 'export PATH="$TARGET_HOME/.cargo/bin:$PATH"; rustc -vV | sed -n "s/^host: //p"')" || return 1
+      [ -n "$target" ] || { log error "Unable to identify Rust build target"; return 1; }
+      msg "Fetching checksum-verified Codex V8 artifacts for $target" >&2
+      v8_paths="$(run_as_target env CODEX_REPO_ROOT="$snapshot" PYTHONPATH="$snapshot" CODEX_V8_CACHE_ROOT="$build_root/v8" CODEX_TARGET="$target" \
+        python3 -c 'import os; from pathlib import Path; from scripts.codex_package.targets import TARGET_SPECS; from scripts.codex_package.v8 import fetch_codex_v8_artifacts; pair = fetch_codex_v8_artifacts(TARGET_SPECS[os.environ["CODEX_TARGET"]], cache_root=Path(os.environ["CODEX_V8_CACHE_ROOT"])); print(pair.archive); print(pair.binding)')" || return 1
+      v8_archive="${v8_paths%%$'\n'*}"
+      v8_binding="${v8_paths#*$'\n'}"
+    fi
     msg "Building Codex fork main revision ${revision:0:12} (Cargo progress follows)" >&2
-    run_as_target env TARGET_HOME="$TARGET_HOME" CODEX_FORK_SOURCE_DIR="$source_dir" STABLE_GIT_COMMIT="$revision" \
-      bash -c 'set -euo pipefail; export PATH="$TARGET_HOME/.cargo/bin:$PATH"; cd "$CODEX_FORK_SOURCE_DIR/codex-rs"; cargo build --release --locked -p codex-cli --bin codex' >&2 || return 1
-    [ -x "$built_binary" ] || { log error "Codex build produced no binary at $built_binary"; return 1; }
-    codex_fork_publish_binary "$prefix" "$built_binary" "$revision" || return 1
+    if [ "$current" = "$revision" ] && [ -x "$prefix/bin/codex" ] && [ ! -L "$prefix/bin/codex" ]; then
+      cli_source="$prefix/bin/codex"
+      run_as_target env TARGET_HOME="$TARGET_HOME" CODEX_FORK_SOURCE_DIR="$snapshot" CARGO_TARGET_DIR="$build_root/target" STABLE_GIT_COMMIT="$revision" RUSTY_V8_ARCHIVE="$v8_archive" RUSTY_V8_SRC_BINDING_PATH="$v8_binding" \
+        bash -c 'set -euo pipefail; export PATH="$TARGET_HOME/.cargo/bin:$PATH"; cd "$CODEX_FORK_SOURCE_DIR/codex-rs"; cargo build --release --locked -p codex-code-mode-host' >&2 || return 1
+    else
+      cli_source="$built_binary"
+      run_as_target env TARGET_HOME="$TARGET_HOME" CODEX_FORK_SOURCE_DIR="$snapshot" CARGO_TARGET_DIR="$build_root/target" STABLE_GIT_COMMIT="$revision" RUSTY_V8_ARCHIVE="$v8_archive" RUSTY_V8_SRC_BINDING_PATH="$v8_binding" \
+        bash -c 'set -euo pipefail; export PATH="$TARGET_HOME/.cargo/bin:$PATH"; cd "$CODEX_FORK_SOURCE_DIR/codex-rs"; cargo build --release --locked -p codex-cli -p codex-code-mode-host' >&2 || return 1
+    fi
+    [ -x "$cli_source" ] || { log error "Codex build produced no binary at $cli_source"; return 1; }
+    [ -x "$built_host" ] || { log error "Codex build produced no code-mode host at $built_host"; return 1; }
+    codex_fork_publish_binary "$prefix" "$cli_source" "$built_host" "$revision" || return 1
   else
     msg "Codex fork main revision ${revision:0:12} is already installed" >&2
   fi
@@ -168,8 +200,9 @@ codex_fork_install_to_prefix() {
   if [ -f "$prefix/codex-fork-revision" ]; then
     current="$(run_as_target cat "$prefix/codex-fork-revision")" || return 1
   fi
-  if [ "$current" != "$revision" ] || [ ! -x "$prefix/bin/codex" ]; then
-    codex_fork_publish_binary "$prefix" "$main_binary" "$revision" || return 1
+  if [ "$current" != "$revision" ] || [ ! -x "$prefix/bin/codex" ] || [ -L "$prefix/bin/codex" ] \
+      || [ ! -x "$prefix/bin/codex-code-mode-host" ] || [ -L "$prefix/bin/codex-code-mode-host" ]; then
+    codex_fork_publish_binary "$prefix" "$main_binary" "$main_prefix/bin/codex-code-mode-host" "$revision" || return 1
   else
     msg "Codex fork main revision ${revision:0:12} is already installed at $prefix" >&2
   fi

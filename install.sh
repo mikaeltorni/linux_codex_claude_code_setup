@@ -23,7 +23,7 @@ CCS_PROGRAMMING_PROMPTS_REPOSITORY="${CCS_PROGRAMMING_PROMPTS_REPOSITORY:-mikael
 PROGRAMMING_PROMPTS_MARKETPLACE="programming-prompts"
 PROGRAMMING_PROMPTS_MARKETPLACE_DIR="${PROGRAMMING_PROMPTS_MARKETPLACE_DIR:-$TARGET_HOME/.local/share/linux_codex_claude_code_setup/programming-prompts-marketplace}"
 # Space-separated list of Codex config homes that receive the programming_prompts
-# plugins. Left empty by default so target_codex_homes discovers every existing
+# plugins. Left empty by default so the native home query discovers every existing
 # home (.codex plus any .codex-* variant) and none of them keeps a stale
 # guidelines version. agent_command_center still exports an explicit set when it
 # needs to target one specific home.
@@ -62,13 +62,6 @@ isc_load_helpers
 isc_activate_components
 source "$SCRIPT_DIR/lib/logging.sh"
 source "$SCRIPT_DIR/assets/codex_fork_install.sh"
-# Shared with the deployed auto-updater: installs npm prefixes via a staging
-# directory so a reinstall never leaves a live bin/codex missing under a
-# concurrently launched agent. run_as_target keeps sudo installs user-owned.
-source "$SCRIPT_DIR/assets/npm_atomic_install.sh"
-NPM_ATOMIC_RUNNER=run_as_target
-# Embedded into the generated CLI wrappers with declare -f.
-source "$SCRIPT_DIR/lib/cli_wait.sh"
 source "$SCRIPT_DIR/lib/cli_installation.sh"
 source "$SCRIPT_DIR/lib/qwen_cli.sh"
 source "$SCRIPT_DIR/lib/openrouter_cli.sh"

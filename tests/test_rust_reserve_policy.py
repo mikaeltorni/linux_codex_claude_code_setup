@@ -183,6 +183,7 @@ class RustReservePolicyTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIs(tomllib.loads((self.home / ".codex/config.toml").read_text())["features"]["luna_reserve_auto_switch"], False)
         self.assertNotIn("codex_reserve_policy.py", (ROOT / "lib/codex_reserve_policy.sh").read_text())
+        self.assertIn('ISC_POSTFLIGHT="configure_codex_reserve_switch"', (ROOT / "installer/components.sh").read_text())
         print(None)
 
     def test_help_equals_paths_and_missing_executable(self):
