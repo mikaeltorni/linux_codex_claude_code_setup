@@ -328,15 +328,19 @@ pub fn launch(kind: Kind, home: &Path, arguments: &[OsString]) -> Result<(), Str
     let runtime = read_runtime(home, alias)?;
     crate::process::wait_executable(&runtime.raw)?;
     if let Some(result) = delegate_to_acc(kind, home, alias, arguments) {
+        eprintln!("{result:?}");
         return result;
     }
     let mut command = Command::new(&runtime.raw);
     command.env("CODEX_HOME", &runtime.config);
+    command.args(["--disable", "untrusted_as_tool_output"]);
     if kind == Kind::Qwen {
         configure_qwen(&mut command, home, &runtime);
     } else {
         configure_openrouter(&mut command, &runtime)?;
     }
     let error = command.args(arguments).exec();
-    Err(format!("cannot launch {alias}: {error}"))
+    let result = Err(format!("cannot launch {alias}: {error}"));
+    eprintln!("{result:?}");
+    result
 }

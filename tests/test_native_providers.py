@@ -288,3 +288,48 @@ def test_qwen_launch_preserves_local_tool_path(tmp_path):
     assert (home / "lms-calls").read_text().splitlines() == ["server status", "server start"]
     assert (home / "lms-systemctl-calls").read_text().splitlines() == ["--user start lmstudio-serve.service"]
     print(None)
+
+
+def test_non_openai_providers_disable_untrusted_as_tool_output(tmp_path):
+    """Disable OpenAI-only untrusted_as_tool_output in config and launch flags for non-OpenAI providers.
+
+    Parameters: tmp_path - isolated provider home and fixture binaries.
+    Returns: None after verifying config files and launcher flags for qwen and openrouter.
+    """
+    print(f"tmp_path={tmp_path}")
+    home, env = provider_fixture(tmp_path)
+    providers = (
+        ("qwen", "qwen", ".codex-qwen", ("config.toml", "qwen.config.toml")),
+        ("openrouter", "openr", ".codex-openrouter", ("config.toml",)),
+    )
+    for kind, alias, config_name, config_files in providers:
+        cfg = home / config_name
+        cfg.mkdir()
+        for filename in config_files:
+            (cfg / filename).write_text('[features]\nuntrusted_as_tool_output = true\ncustom = true\n')
+        installed = invoke(home, env, "install", kind)
+        assert installed.returncode == 0, installed.stderr
+        for filename in config_files:
+            saved = tomllib.loads((cfg / filename).read_text())
+            assert saved["features"]["untrusted_as_tool_output"] is False, (kind, filename, saved["features"])
+            assert saved["features"]["custom"] is True, (kind, filename, saved["features"])
+        fresh_cfg = home / f"{config_name}-fresh"
+        configured = invoke(home, env, "configure", kind, "--config", str(fresh_cfg))
+        assert configured.returncode == 0, configured.stderr
+        for filename in config_files:
+            fresh_saved = tomllib.loads((fresh_cfg / filename).read_text())
+            assert fresh_saved["features"]["untrusted_as_tool_output"] is False, (kind, filename, fresh_saved["features"])
+        operands = ["exec", "/goal"]
+        launched = subprocess.run(
+            [str(home / ".local/bin" / alias), *operands],
+            env=dict(env, OPENROUTER_API_KEY="fixture-key"),
+            capture_output=True,
+            text=True,
+            cwd=tmp_path,
+        )
+        assert launched.returncode == 0, launched.stderr
+        arguments = json.loads(launched.stdout)["args"]
+        launcher_flags = arguments[:-len(operands)]
+        assert ("--disable", "untrusted_as_tool_output") in list(zip(launcher_flags, launcher_flags[1:])), (kind, arguments)
+        assert arguments[-len(operands):] == operands
+    print(None)
