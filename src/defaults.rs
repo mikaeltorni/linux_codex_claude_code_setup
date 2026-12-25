@@ -26,6 +26,7 @@ pub use defaults_args::{Command, DefaultsArgs, Tool};
 pub use defaults_parse::parse_defaults_args;
 pub use defaults_run::run_defaults;
 pub(crate) use defaults_catalog::load_defaults;
+pub(crate) use defaults_claude::hide_account;
 pub(crate) use defaults_config::{merge_grok, merge_opencode, require_grok_config, require_opencode_config};
 pub(crate) use defaults_install::{install_plugin_at, install_shared_codex_skill, install_skill_at};
 pub(crate) use defaults_run::run_with_defaults;

@@ -13,16 +13,15 @@ detect_codex_cli() {
   [ -e "$TARGET_HOME/.local/bin/codex" ] || [ -x "$CODEX_NPM_PREFIX/bin/codex" ]
 }
 
-# detect_codex_wrapper - true when ~/.local/bin/codex is the tracking-aware
-# wrapper (a regular file referencing the agent tracker), not the plain symlink.
-detect_codex_wrapper() {
-  local f="$TARGET_HOME/.local/bin/codex"
-  [ -f "$f" ] && ! [ -L "$f" ] && grep -q 'codex-agent-tracker' "$f" 2>/dev/null
-}
-
-# detect_claude_code - true when the claude binary is installed for the user.
+# detect_claude_code - true when claude is installed for the target user.
+# Parameters: none; target paths come from the installer environment.
+# Returns: native lifecycle status.
 detect_claude_code() {
-  [ -x "$TARGET_HOME/.local/bin/claude" ] || run_as_target bash -lc 'command -v claude >/dev/null 2>&1'
+  printf 'parameters=none\n' >&2
+  local status=0
+  run_native_component detect claude_code || status=$?
+  printf '%s\n' "$status" >&2
+  return "$status"
 }
 
 # detect_cline_cli - true when either the managed isolated Cline binary or a
@@ -89,29 +88,16 @@ uninstall_codex_cli() {
   run_as_target rm -rf "$CODEX_NPM_PREFIX"
 }
 
-# uninstall_codex_wrapper - remove the tracking wrapper. If the raw Codex binary
-# still exists, restore the plain launcher symlink so `codex` keeps working.
-uninstall_codex_wrapper() {
-  local bin="$TARGET_HOME/.local/bin/codex" raw="$CODEX_NPM_PREFIX/bin/codex"
-  msg "Removing tracking-aware Codex wrapper"
-  run_as_target rm -f "$bin"
-  if [ -x "$raw" ]; then
-    run_as_target ln -sf "$raw" "$bin"
-    msg "Restored plain Codex launcher (codex_cli remains installed)"
-  fi
-}
-
-# uninstall_claude_code - remove the user-local claude binary. Leaves ~/.claude
-# user configuration intact apart from clearing the installer-managed
-# hide-account-info demo setting (best effort).
+# uninstall_claude_code - remove the launcher, keep ~/.claude configuration.
+# Parameters: none; target paths come from the installer environment.
+# Returns: native lifecycle status.
 uninstall_claude_code() {
+  printf 'parameters=none\n' >&2
   msg "Removing Claude Code binary (leaving ~/.claude config intact)"
-  run_as_target rm -f "$TARGET_HOME/.local/bin/claude"
-  if [ -f "$TARGET_HOME/.claude/settings.json" ]; then
-    run_as_target_plugin_defaults \
-      --defaults "$SCRIPT_DIR/default.json" claude-hide-account --disable \
-      "$TARGET_HOME/.claude/settings.json" || true
-  fi
+  local status=0
+  run_native_component uninstall claude_code || status=$?
+  printf '%s\n' "$status" >&2
+  return "$status"
 }
 
 

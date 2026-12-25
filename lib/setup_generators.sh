@@ -83,22 +83,6 @@ generators_release_bin() {
   return 1
 }
 
-# Run the native defaults command with no interpreter fallback.
-# Parameters: plugin-defaults CLI tokens. Returns: the helper status/output.
-run_plugin_defaults() {
-  local bin
-  bin="$(generators_release_bin plugin-defaults)" || return 1
-  "$bin" "$@"
-}
-
-# Run native plugin-defaults as the target user.
-# Parameters: plugin-defaults CLI tokens. Returns: the helper status/output.
-run_as_target_plugin_defaults() {
-  local bin
-  bin="$(generators_release_bin plugin-defaults)" || return 1
-  run_as_target "$bin" "$@"
-}
-
 # Read component metadata without build/network/file mutation during discovery.
 # Parameters: none; default.json is authoritative and generated rows are checksum-bound.
 # Returns: native rows when built, otherwise committed rows only for matching defaults.
@@ -115,22 +99,6 @@ prompt_component_rows() {
     return 1
   fi
   cat "$SCRIPT_DIR/installer/prompt_components.tsv"
-}
-
-# Invoke the Rust JSON query while retaining the caller's pipeline stdin.
-# Parameters: CLI tokens for setup-json. Returns: the exact query status/output.
-run_setup_json() {
-  local bin
-  bin="$(generators_release_bin setup-json)" || return 1
-  "$bin" "$@"
-}
-
-# Read a target user's registry through the shared Rust query owner.
-# Parameters: CLI tokens for setup-json. Returns: the exact query status/output.
-run_as_target_setup_json() {
-  local bin
-  bin="$(generators_release_bin setup-json)" || return 1
-  run_as_target "$bin" "$@"
 }
 
 # Delegate optional lifecycle operations to the native owner, preserving overrides.

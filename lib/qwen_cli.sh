@@ -6,29 +6,6 @@ source "$CLI_INSTANCES_DIR/configs/codex_instances/defaults.sh"
 agent_cli_apply_codex_instance_defaults
 source "$CLI_INSTANCES_DIR/lib/setup_generators.sh"
 
-# Read selected status fields through the same native owner as configuration writes.
-# Parameters: none; TARGET_HOME identifies the target display selection.
-# Returns: JSON/TOML array on stdout and native query status.
-_qwen_status_line_toml() {
-  printf 'parameters=none\n' >&2
-  local bin status=0
-  bin="$(generators_release_bin setup-provider)" || return 1
-  "$bin" status-line qwen --home "$TARGET_HOME" || status=$?
-  printf '%s\n' "$status" >&2
-  return "$status"
-}
-
-# Configure provider TOML through the native merger and display owner.
-# Parameters: destination - provider config directory.
-# Returns: native configuration status.
-write_qwen_config_toml() {
-  printf 'destination=%s\n' "$1" >&2
-  local status=0
-  run_provider_owner configure qwen --config "$1" || status=$?
-  printf '%s\n' "$status" >&2
-  return "$status"
-}
-
 # Delegate optional prompt content to its standalone entrypoint.
 # Parameters: none; target provider home comes from installer settings.
 # Returns: zero when absent or delegated, preserving the existing best-effort contract.

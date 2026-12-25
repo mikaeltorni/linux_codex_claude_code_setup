@@ -15,7 +15,7 @@ def test_compiled_defaults_are_usable_without_cargo_on_path(tmp_path):
     Returns: None.
     """
     print(f"tmp_path={tmp_path}")
-    script = 'set -euo pipefail; source "$SCRIPT_DIR/lib/plugin_installation.sh"; run_plugin_defaults --defaults "$SCRIPT_DIR/default.json" list'
+    script = 'set -euo pipefail; source "$SCRIPT_DIR/lib/plugin_installation.sh"; "$(generators_release_bin plugin-defaults)" --defaults "$SCRIPT_DIR/default.json" list'
     env = dict(os.environ, PATH="/usr/bin:/bin", SCRIPT_DIR=str(ROOT), TARGET_HOME=str(tmp_path))
     result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
@@ -50,7 +50,7 @@ def test_provider_status_line_uses_rust_and_retains_saved_fields(tmp_path):
     )
     renderer.chmod(0o755)
     for kind in ["qwen", "openrouter"]:
-        script = 'set -euo pipefail; source "$SCRIPT_DIR/lib/' + kind + '_cli.sh"; _' + kind + '_status_line_toml'
+        script = 'set -euo pipefail; source "$SCRIPT_DIR/lib/' + kind + '_cli.sh"; "$(generators_release_bin setup-provider)" status-line ' + kind + ' --home "$TARGET_HOME"'
         env = dict(os.environ, PATH=f"{fake}:/usr/bin:/bin", TARGET_HOME=str(tmp_path),
                    SCRIPT_DIR=str(ROOT), CLAUDE_CODE_STATUS_BAR_DIR=str(status_root),
                    EXPECTED_PROFILE=kind)
@@ -82,8 +82,7 @@ fi
 source "$SCRIPT_DIR/lib/plugin_installation.sh"
 run_as_target() { "$@"; }
 resolve_target_binary() { printf '%s\\n' "$QUERY_FIXTURE_NATIVE"; }
-prepare_codex_marketplace "$TARGET_HOME/.codex"
-prepare_codex_marketplace "$TARGET_HOME/.codex"
+run_prompt_owner prepare-codex "$TARGET_HOME/.codex"
 '''
     env = dict(os.environ, SCRIPT_DIR=str(ROOT), TARGET_HOME=str(tmp_path), QUERY_FIXTURE_CALLS=str(calls), QUERY_FIXTURE_NATIVE=str(native), PROGRAMMING_PROMPTS_MARKETPLACE="programming-prompts", PROGRAMMING_PROMPTS_MARKETPLACE_DIR="/new/catalog")
     result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
@@ -92,7 +91,7 @@ prepare_codex_marketplace "$TARGET_HOME/.codex"
     registry = tmp_path / ".claude/plugins/known_marketplaces.json"
     registry.parent.mkdir(parents=True)
     registry.write_text(json.dumps({"programming-prompts": {"source": {"source": "directory", "path": "/new/catalog"}}}))
-    check = 'source "$SCRIPT_DIR/lib/plugin_installation.sh"; run_as_target() { "$@"; }; claude_marketplace_matches_checkout'
+    check = 'source "$SCRIPT_DIR/lib/plugin_installation.sh"; run_as_target() { "$@"; }; run_prompt_owner claude-marketplace-matches'
     matched = subprocess.run(["bash", "-c", check], env=env, capture_output=True, text=True)
     assert matched.returncode == 0, matched.stderr
     before = registry.read_bytes()

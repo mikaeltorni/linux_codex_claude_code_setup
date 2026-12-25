@@ -1,10 +1,10 @@
 //! Typed lifecycle interface for optional native CLI installation.
 
 use crate::instances::require_home;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const USAGE: &str =
-    "setup-component {install|detect|uninstall} {cline_cli|grok_cli|opencode_cli|vibe_cli|antigravity_cli} [--home PATH]";
+    "setup-component {install|detect|uninstall} {claude_code|cline_cli|grok_cli|opencode_cli|vibe_cli|antigravity_cli} [--home PATH]";
 
 #[derive(Debug, Clone, Copy)]
 pub enum Action {
@@ -20,10 +20,15 @@ pub enum Vendor {
     Vibe,
     Antigravity,
 }
+#[derive(Debug, Clone, Copy)]
+pub enum Component {
+    Claude,
+    Vendor(Vendor),
+}
 #[derive(Debug)]
 pub struct Args {
     pub action: Action,
-    pub vendor: Vendor,
+    pub component: Component,
     pub home: PathBuf,
 }
 
@@ -39,12 +44,13 @@ pub fn parse(tokens: &[String], home: PathBuf) -> Result<Args, String> {
             Some("uninstall") => Action::Uninstall,
             _ => return Err(USAGE.into()),
         },
-        vendor: match tokens.get(1).map(String::as_str) {
-            Some("cline_cli") => Vendor::Cline,
-            Some("grok_cli") => Vendor::Grok,
-            Some("opencode_cli") => Vendor::Opencode,
-            Some("vibe_cli") => Vendor::Vibe,
-            Some("antigravity_cli") => Vendor::Antigravity,
+        component: match tokens.get(1).map(String::as_str) {
+            Some("claude_code") => Component::Claude,
+            Some("cline_cli") => Component::Vendor(Vendor::Cline),
+            Some("grok_cli") => Component::Vendor(Vendor::Grok),
+            Some("opencode_cli") => Component::Vendor(Vendor::Opencode),
+            Some("vibe_cli") => Component::Vendor(Vendor::Vibe),
+            Some("antigravity_cli") => Component::Vendor(Vendor::Antigravity),
             _ => return Err(USAGE.into()),
         },
         home,
@@ -66,8 +72,42 @@ pub fn parse(tokens: &[String], home: PathBuf) -> Result<Args, String> {
 pub fn execute(args: &Args) -> Result<bool, String> {
     eprintln!("args={args:?}");
     require_home(&args.home)?;
-    let settings = crate::vendors::Settings::load(args.vendor, &args.home);
-    let result = match args.action {
+    let result = match args.component {
+        Component::Claude => execute_claude(args.action, &args.home)?,
+        Component::Vendor(vendor) => execute_vendor(args.action, vendor, &args.home)?,
+    };
+    eprintln!("{result:?}");
+    Ok(result)
+}
+
+/// Run one Claude Code lifecycle operation.
+/// Parameters: action - lifecycle operation; home - validated target home.
+/// Returns: true for successful installation/removal or an installed detection.
+fn execute_claude(action: Action, home: &Path) -> Result<bool, String> {
+    eprintln!("action={action:?}, home={home:?}");
+    let result = match action {
+        Action::Detect => crate::claude::detect(home),
+        Action::Install => {
+            crate::claude::install(home)?;
+            crate::claude::hide_account_info(home)?;
+            true
+        }
+        Action::Uninstall => {
+            crate::claude::uninstall(home)?;
+            true
+        }
+    };
+    eprintln!("{result}");
+    Ok(result)
+}
+
+/// Run one optional vendor lifecycle operation with its environment settings.
+/// Parameters: action - operation; vendor - selected CLI; home - validated target home.
+/// Returns: true for successful installation/removal or an installed detection.
+fn execute_vendor(action: Action, vendor: Vendor, home: &Path) -> Result<bool, String> {
+    eprintln!("action={action:?}, vendor={vendor:?}, home={home:?}");
+    let settings = crate::vendors::Settings::load(vendor, home);
+    let result = match action {
         Action::Detect => crate::vendors::detect(&settings),
         Action::Install => {
             crate::vendors::install(&settings)?;
@@ -78,6 +118,6 @@ pub fn execute(args: &Args) -> Result<bool, String> {
             true
         }
     };
-    eprintln!("{result:?}");
+    eprintln!("{result}");
     Ok(result)
 }
