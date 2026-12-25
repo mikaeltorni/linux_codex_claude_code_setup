@@ -210,10 +210,10 @@ invokes the generator with managed paths.
 `generate-model-catalog` writes `model-catalog.json` for a plain Codex home.
 The model argument may end in `@variant`; that suffix is not part of the slug.
 `QWEN_CODEX_CONTEXT_WINDOW` sets the context size, and a non-numeric value uses
-40960. The qwen and OpenRouter CLI installers share its native catalog builder.
+131072. The qwen and OpenRouter CLI installers share its native catalog builder.
 
 ```bash
-generate-model-catalog ~/.codex-qwen qwen3.8-27b
+generate-model-catalog ~/.codex-qwen qwen4-35b-a3b
 QWEN_CODEX_CONTEXT_WINDOW=131072 generate-model-catalog ~/.codex-openrouter stealth/ox-alpha
 ```
 
