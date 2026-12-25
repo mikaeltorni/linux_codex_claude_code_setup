@@ -16,11 +16,11 @@ import textwrap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / "assets" / "npm_atomic_install.sh"
+NATIVE = ROOT / "target/release/npm-prefix"
 
 
 def run_bash(script: str, cwd: Path) -> subprocess.CompletedProcess[str]:
-    """Run a bash snippet with the helper sourced and a fake npm on PATH."""
+    """Run a bash snippet with a fake npm on PATH."""
     return subprocess.run(
         ["bash", "-c", script],
         cwd=cwd,
@@ -82,7 +82,7 @@ def test_install_populates_an_empty_prefix(tmp_path: Path) -> None:
     prefix = tmp_path / "npm"
     result = run_bash(
         f'export PATH="{tmp_path / "fakebin"}:$PATH"; '
-        f'source "{LIB}"; npm_install_prefix_atomic "{prefix}" @openai/codex',
+        f'"{NATIVE}" install "{prefix}" @openai/codex',
         tmp_path,
     )
     assert result.returncode == 0, result.stderr
@@ -129,7 +129,7 @@ def test_live_binary_stays_runnable_during_a_slow_reinstall(tmp_path: Path) -> N
     prober = subprocess.Popen(["bash", str(probe)])
     result = run_bash(
         f'export PATH="{tmp_path / "fakebin"}:$PATH"; '
-        f'source "{LIB}"; npm_install_prefix_atomic "{prefix}" @openai/codex',
+        f'"{NATIVE}" install "{prefix}" @openai/codex',
         tmp_path,
     )
     prober.wait()
@@ -152,7 +152,7 @@ def test_failed_install_keeps_the_previous_runtime(tmp_path: Path) -> None:
 
     result = run_bash(
         f'export PATH="{tmp_path / "fakebin"}:$PATH"; '
-        f'source "{LIB}"; npm_install_prefix_atomic "{prefix}" @openai/codex',
+        f'"{NATIVE}" install "{prefix}" @openai/codex',
         tmp_path,
     )
     assert result.returncode == 1
@@ -174,11 +174,11 @@ def test_all_prefix_installs_route_through_the_helper() -> None:
                 continue
             if "npm install" in stripped and "--prefix" in stripped:
                 offenders.append(f"{path.relative_to(ROOT)}:{number}: {stripped}")
-    assert not offenders, "use npm_install_prefix_atomic instead:\n" + "\n".join(offenders)
+    assert not offenders, "use npm-prefix instead:\n" + "\n".join(offenders)
 
 
-def test_updater_sources_the_helper_and_installer_deploys_it() -> None:
-    """The deployed updater is standalone, so the helper ships next to it.
+def test_updater_and_vendors_share_the_native_owner() -> None:
+    """Both npm install paths publish through the same atomic native owner.
 
     Parameters: none.
     Returns: None.
@@ -189,6 +189,4 @@ def test_updater_sources_the_helper_and_installer_deploys_it() -> None:
     assert "npm_prefix::install" in updater and "npm_prefix::install" in vendors
     lib = (ROOT / "lib/agent_autoupdate.sh").read_text(encoding="utf-8")
     assert "generators_release_bin agent-autoupdate" in lib
-    helper = (ROOT / "assets/npm_atomic_install.sh").read_text(encoding="utf-8")
-    assert "npm-prefix" in helper and "python3" not in helper
     print(None)

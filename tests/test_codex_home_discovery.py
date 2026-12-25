@@ -4,7 +4,7 @@ The programming guidelines are merged into each Codex home's AGENTS.md. When
 the installer only targeted `$HOME/.codex`, the extra homes created by other
 flows (.codex-api, .codex-qwen, .codex-openrouter, .codex-nvidia) kept an older
 managed block, so those agents reported a guidelines version mismatch. These
-tests execute the real bash helper rather than grepping the source, so a
+tests execute the real native query rather than grepping the source, so a
 regression in the discovery logic fails here.
 """
 
@@ -16,7 +16,7 @@ LIB = ROOT / "lib" / "plugin_installation.sh"
 
 
 def _target_codex_homes(target_home: Path, codex_homes: str | None) -> list[str]:
-    """Run target_codex_homes against a synthetic home directory.
+    """Run the native home query against a synthetic home directory.
 
     Args:
         target_home: Directory used as TARGET_HOME.
@@ -28,7 +28,7 @@ def _target_codex_homes(target_home: Path, codex_homes: str | None) -> list[str]
     script = (
         f'TARGET_HOME={target_home!s}\n'
         f'source {LIB!s}\n'
-        'target_codex_homes\n'
+        'run_prompt_owner homes\n'
     )
     env = {"PATH": "/usr/bin:/bin", "HOME": str(target_home)}
     if codex_homes is not None:

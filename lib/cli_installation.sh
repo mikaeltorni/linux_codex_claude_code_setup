@@ -16,7 +16,7 @@ ensure_local_bin_on_path() {
 }
 
 # Install the selected Codex source and print its raw binary path. Shared by
-# codex_cli and codex_wrapper so either component can be selected on its own and
+# codex_cli and standalone callers so either component can be selected on its own and
 # still find (or install) the underlying binary.
 # Parameters: none; target, source and fork settings come from the installer environment.
 # Returns: raw Codex entrypoint on stdout, or installation failure.
@@ -51,9 +51,8 @@ ensure_codex_binary() {
   printf '%s' "$raw"
 }
 
-# Core Codex CLI component: install the raw binary and expose `codex` on PATH via
-# a plain launcher. The tracking-aware wrapper is the separate codex_wrapper
-# component; without it the raw Codex still runs end to end.
+# Core Codex CLI component: install the raw binary and expose `codex` on PATH.
+# Agent Command Center may later replace the launcher with its tracking wrapper.
 # Parameters: none; source and target come from installer environment.
 # Returns: native source installation and launcher configuration status.
 install_codex_cli() {
@@ -61,22 +60,11 @@ install_codex_cli() {
   msg "Installing Codex CLI from ${CODEX_INSTALL_SOURCE:-fork}"
   local raw_codex
   raw_codex="$(ensure_codex_binary)" || return 1
-  install_codex_plain_launcher "$raw_codex"
+  install_codex_plain_launcher "$raw_codex" || return 1
   local status=0
   ensure_local_bin_on_path || status=$?
   printf '%s\n' "$status" >&2
   return "$status"
-}
-
-# Optional tracking-aware Codex wrapper component. Ensures the binary exists (so
-# the wrapper can be selected without codex_cli) and replaces the launcher with
-# the Agent Command Center-aware wrapper script.
-install_codex_wrapper_component() {
-  msg "Installing tracking-aware Codex wrapper"
-  local raw_codex
-  raw_codex="$(ensure_codex_binary)" || return 1
-  install_codex_wrapper "$raw_codex"
-  ensure_local_bin_on_path
 }
 
 # install_claude_code - Install or update the pinned Claude Code CLI natively.
@@ -104,21 +92,6 @@ install_cline_cli() {
   return "$status"
 }
 
-# configure_grok_model - Merge an optional custom model into Grok's user config.
-# Set GROK_MODEL_NAME, GROK_MODEL_ID, and GROK_MODEL_BASE_URL together; the API
-# key is read at runtime from the customizable GROK_API_KEY_ENV variable.
-configure_grok_model() {
-  [[ -n "$GROK_MODEL_NAME$GROK_MODEL_ID$GROK_MODEL_BASE_URL" ]] || return 0
-  if [[ -z "$GROK_MODEL_NAME" || -z "$GROK_MODEL_ID" || -z "$GROK_MODEL_BASE_URL" ]]; then
-    log "error" "GROK_MODEL_NAME, GROK_MODEL_ID, and GROK_MODEL_BASE_URL must be set together"
-    return 1
-  fi
-  run_as_target_plugin_defaults \
-    --defaults "$SCRIPT_DIR/default.json" merge-grok-config \
-    "$GROK_HOME/config.toml" "$GROK_MODEL_NAME" "$GROK_MODEL_ID" \
-    "$GROK_MODEL_BASE_URL" "$GROK_API_KEY_ENV"
-}
-
 # install_grok_cli - Run xAI's official user-local installer (downloaded to a file,
 # sha256-verified and run with the pinned stable version), then merge any
 # operator-supplied model settings.
@@ -130,16 +103,6 @@ install_grok_cli() {
   run_native_component install grok_cli || status=$?
   printf '%s\n' "$status" >&2
   return "$status"
-}
-
-# configure_opencode_config - Merge the installer-managed defaults (default model
-# and its reasoning variant) into opencode's user config without disturbing
-# unrelated keys. Provider authentication is left to `opencode auth login`; no
-# API key is managed here.
-configure_opencode_config() {
-  run_as_target_plugin_defaults \
-    --defaults "$SCRIPT_DIR/default.json" merge-opencode-config \
-    "$OPENCODE_CONFIG_HOME/opencode.json" "$OPENCODE_MODEL" "$OPENCODE_VARIANT"
 }
 
 # install_opencode_cli - Run opencode's official user-local installer, expose the

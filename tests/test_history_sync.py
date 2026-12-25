@@ -47,20 +47,6 @@ def test_component_registered_default_on() -> None:
     assert rows.get("codex_history_sync") == "on"
 
 
-def test_lifecycle_functions_and_hook_are_wired() -> None:
-    """install/detect/uninstall plus the CODEXSYNC wrapper hook are present."""
-    lib = (ROOT / "lib" / "history_sync.sh").read_text(encoding="utf-8")
-    components = (ROOT / "installer" / "components.sh").read_text(encoding="utf-8")
-    wrapper = (ROOT / "lib" / "codex_wrapper.sh").read_text(encoding="utf-8")
-    for fn in ("install_codex_history_sync", "detect_codex_history_sync", "uninstall_codex_history_sync"):
-        assert f"{fn}()" in lib
-        assert fn in components
-    assert 'CODEX_HISTORY_SYNC_COMMAND:-codexsync' in lib
-    # The Codex wrapper merges history before launch when CODEXSYNC=1.
-    assert 'CODEXSYNC:-0' in wrapper
-    assert "codexsync --quiet" in wrapper
-
-
 def test_sessions_and_history_merge_both_directions(tmp_path) -> None:
     """Every home gains the other homes' sessions and the unioned history."""
     sync = load_sync()
@@ -104,3 +90,18 @@ def test_discover_homes_skips_missing_and_dedupes(tmp_path, monkeypatch) -> None
     real.mkdir()
     homes = sync.discover_homes([str(real), str(real), str(tmp_path / "missing")])
     assert homes == [real.resolve()]
+
+
+def test_lifecycle_functions_are_wired() -> None:
+    """Keep the codexsync lifecycle functions registered with the installer.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
+    lib = (ROOT / "lib" / "history_sync.sh").read_text(encoding="utf-8")
+    components = (ROOT / "installer" / "components.sh").read_text(encoding="utf-8")
+    for fn in ("install_codex_history_sync", "detect_codex_history_sync", "uninstall_codex_history_sync"):
+        assert f"{fn}()" in lib
+        assert fn in components
+    print(None)

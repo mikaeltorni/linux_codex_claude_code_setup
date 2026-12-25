@@ -63,9 +63,7 @@ def test_every_selected_prompt_is_exposed_natively_to_grok() -> None:
     print("parameters=none")
     installer = (ROOT / "lib/plugin_installation.sh").read_text(encoding="utf-8")
     helper = (ROOT / "tests/reference/plugin_defaults.py").read_text(encoding="utf-8")
-    assert "install_grok_prompt_skill" in installer
-    assert "run_prompt_owner skill grok" in installer
-    assert "install_grok_prompt_plugin" in installer
+    assert "run_prompt_owner install-plugin" in installer
     assert "install-grok-skill" in helper
     assert "install-grok-plugin" in helper
     assert 'home / ".grok" / "skills"' in helper
@@ -88,7 +86,7 @@ def test_grok_instruction_verification_checks_retired_generic_cleanup() -> None:
     verifier = (ROOT / "src/prompt_verify.rs").read_text()
     assert ".grok/AGENTS.md" in native
     assert ".grok/AGENTS.md" in verifier
-    assert "verify_retired_instruction" in entrypoint
+    assert "run_prompt_owner verify" in entrypoint
     print(None)
 
 
@@ -99,9 +97,8 @@ def test_grok_model_customization_is_merged_without_overwriting_config() -> None
     Returns: None.
     """
     print("parameters=none")
-    cli = (ROOT / "lib/cli_installation.sh").read_text(encoding="utf-8")
+    cli = (ROOT / "src/vendors.rs").read_text(encoding="utf-8")
     helper = (ROOT / "tests/reference/plugin_defaults.py").read_text(encoding="utf-8")
-    assert "configure_grok_model" in cli
     assert "merge-grok-config" in helper
     assert "env_key" in helper
     assert "GROK_MODEL_BASE_URL" in cli

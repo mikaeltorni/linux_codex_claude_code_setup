@@ -23,28 +23,6 @@ run_as_target() {
 }
 source "$SCRIPT_DIR/lib/plugin_installation.sh"
 
-# Retain the read-only legacy verification form through the native rule owner.
-# Parameters: target - instruction file.
-# Returns: zero when no retired generic managed block exists.
-verify_retired_instruction() {
-  printf 'target=%s\n' "$1" >&2
-  local status=0
-  run_prompt_owner verify-retired "$@" || status=$?
-  printf '%s\n' "$status" >&2
-  return "$status"
-}
-
-# Retain the authoritative-body comparison form through the native rule owner.
-# Parameters: target - installed body; source - authoritative body; label - diagnostic label.
-# Returns: zero for byte-for-byte matching content, otherwise failure.
-verify_skill_copy() {
-  printf 'target=%s, source=%s, label=%s\n' "$1" "$2" "$3" >&2
-  local status=0
-  run_prompt_owner verify-file "$@" || status=$?
-  printf '%s\n' "$status" >&2
-  return "$status"
-}
-
 # Verify default native skills and retired guidance across the selected runtimes.
 # Parameters: none; configured homes and source catalog identify targets.
 # Returns: exact native verification status.

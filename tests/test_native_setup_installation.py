@@ -109,7 +109,7 @@ def test_missing_native_helper_fails_before_marketplace_mutation(tmp_path):
     catalog.mkdir()
     (catalog / "kept").write_text("existing catalog")
     env.update(PROGRAMMING_PROMPTS_MARKETPLACE_DIR=str(catalog), PROGRAMMING_PROMPTS_DIR=str(home / "prompts"))
-    for call in ("run_plugin_defaults --defaults \"$SCRIPT_DIR/default.json\" list", "run_as_target_plugin_defaults --defaults \"$SCRIPT_DIR/default.json\" list", "generate_programming_prompts_marketplace"):
+    for call in ("run_prompt_owner homes", "run_native_component detect claude_code", "run_prompt_owner generate"):
         result = shell('source "$SCRIPT_DIR/lib/plugin_installation.sh"; run_as_target() { "$@"; }; ' + call, env)
         assert result.returncode not in (0, 95), result.stderr
         assert "unexpected Python launch" not in result.stderr

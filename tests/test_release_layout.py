@@ -26,7 +26,7 @@ def test_installed_runtime_uses_native_helpers():
     Returns: None.
     """
     print("parameters=none")
-    for name in ("agent-autoupdate.sh", "npm_atomic_install.sh"):
+    for name in ("agent-autoupdate.sh",):
         body = (ROOT / "assets" / name).read_text()
         assert "python3" not in body, name
     for name in ("setup-install", "setup-component", "agent-instances", "setup-preferences", "agent-autoupdate", "npm-prefix"):

@@ -79,8 +79,8 @@ their respective products and are not renamed here.
 | `CCS_SETUP_SOURCE_DIR` | Source-distribution directory used when the binaries run outside the checkout | `~/projects/linux_codex_claude_code_setup` | read `src/provider_config.rs`, `src/prompt_config.rs`, `src/bin/setup-prompts.rs`; set by `lib/setup_generators.sh`, `lib/plugin_installation.sh` |
 | `CCS_PROMPT_DEFAULTS_FILE` | `default.json` path for `setup-prompts install-defaults` | `$SCRIPT_DIR/default.json` | read `lib/plugin_installation.sh` |
 | `CCS_VM_TEST_HOME` | Retained evidence directory for a VM verification run | `tmp/vm-verification-<timestamp>-<pid>` under the repo | read `scripts/verify_vm.sh` |
-| `ACC_SESSION_RUN`, `ACC_RAW_LAUNCH` | ACC session markers that suppress wrapper re-dispatch (owned by linux_agent_command_center) | unset | read `src/providers.rs`, `src/prompt_config.rs`, `lib/codex_wrapper.sh` |
-| `ACC_LABEL`, `ACC_RUN_ID`, `ACC_LMSTUDIO_MODEL`, `ACC_SKIP_TRACKER`, `ACC_PROJECT_PATH`, `ACC_PROJECT_NAME`, `ACC_INSTANCE`, `ACC_DISPLAY`, `ACC_QUEUE_ID` | ACC tracker launch context exported by the Codex wrapper (owned by linux_agent_command_center) | various | exported in `lib/codex_wrapper.sh` |
+| `ACC_SESSION_RUN`, `ACC_RAW_LAUNCH` | ACC session markers that suppress wrapper re-dispatch (owned by linux_agent_command_center) | unset | read `src/providers.rs`, `src/prompt_config.rs` |
+| `ACC_LABEL`, `ACC_RUN_ID`, `ACC_LMSTUDIO_MODEL`, `ACC_SKIP_TRACKER`, `ACC_PROJECT_PATH`, `ACC_PROJECT_NAME`, `ACC_INSTANCE`, `ACC_DISPLAY`, `ACC_QUEUE_ID` | ACC tracker launch context exported by the Codex wrapper (owned by linux_agent_command_center) | various | exported by the wrapper that Agent Command Center installs |
 
 ## Linux CLI usage and examples
 
