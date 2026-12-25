@@ -17,15 +17,12 @@ def test_scripts_ship_no_python():
 
 
 def test_installed_runtime_uses_native_helpers():
-    """Require the installed updater and npm publication shims to avoid interpreters.
+    """Require a native entrypoint for each installed helper.
 
     Parameters: none.
     Returns: None.
     """
     print("parameters=none")
-    for name in ("agent-autoupdate.sh",):
-        body = (ROOT / "assets" / name).read_text()
-        assert "python3" not in body, name
     for name in ("setup-install", "setup-component", "agent-instances", "setup-preferences", "agent-autoupdate", "npm-prefix"):
         assert (ROOT / "src/bin" / f"{name}.rs").is_file(), name
     print(None)

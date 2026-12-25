@@ -167,7 +167,7 @@ def test_failed_install_keeps_the_previous_runtime(tmp_path: Path) -> None:
 def test_all_prefix_installs_route_through_the_helper() -> None:
     """No caller may reintroduce a raw in-place `npm install --prefix`."""
     offenders = []
-    for path in list((ROOT / "lib").glob("*.sh")) + [ROOT / "assets" / "agent-autoupdate.sh"]:
+    for path in [*(ROOT / "lib").glob("*.sh"), *(ROOT / "assets").glob("*.sh")]:
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             stripped = line.strip()
             if stripped.startswith("#"):
