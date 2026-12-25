@@ -63,12 +63,9 @@ def test_opencode_manages_no_api_key() -> None:
     print("parameters=none")
     install = (ROOT / "install.sh").read_text(encoding="utf-8")
     cli = (ROOT / "lib/cli_installation.sh").read_text(encoding="utf-8")
-    helper = (ROOT / "tests/reference/plugin_defaults.py").read_text(encoding="utf-8")
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "OPENCODE_API_KEY" not in install
     assert "OPENCODE_API_KEY" not in cli
-    assert "apiKey" not in helper
-    assert "OPENCODE_API_KEY" not in helper
     assert not (ROOT / ".env").exists()
     assert ".env" not in gitignore.split()
     print(None)
@@ -96,11 +93,7 @@ def test_every_selected_prompt_is_exposed_natively_to_opencode() -> None:
     """
     print("parameters=none")
     installer = (ROOT / "lib/plugin_installation.sh").read_text(encoding="utf-8")
-    helper = (ROOT / "tests/reference/plugin_defaults.py").read_text(encoding="utf-8")
     assert "run_prompt_owner install-plugin" in installer
-    assert "install-opencode-skill" in helper
-    assert "install-opencode-plugin" in helper
-    assert '".config" / "opencode" / "skills"' in helper
     print(None)
 
 
@@ -113,12 +106,12 @@ def test_opencode_config_merge_is_idempotent_and_preserves_user_keys(
     Returns: None.
     """
     print(f"tmp_path={tmp_path}")
-    helper = ROOT / "tests/reference/plugin_defaults.py"
+    helper = ROOT / "target/release/plugin-defaults"
     defaults = ROOT / "default.json"
     config = tmp_path / "opencode.json"
     config.write_text(json.dumps({"theme": "tokyonight"}) + "\n", encoding="utf-8")
     command = [
-        "python3", str(helper), "--defaults", str(defaults),
+        str(helper), "--defaults", str(defaults),
         "merge-opencode-config", str(config), "opencode-go/glm-5.2", "high",
     ]
     subprocess.run(command, check=True)
@@ -141,11 +134,11 @@ def test_opencode_variant_default_clears_and_rejects_invalid(tmp_path: Path) -> 
     Returns: None.
     """
     print(f"tmp_path={tmp_path}")
-    helper = ROOT / "tests/reference/plugin_defaults.py"
+    helper = ROOT / "target/release/plugin-defaults"
     defaults = ROOT / "default.json"
     config = tmp_path / "opencode.json"
     base = [
-        "python3", str(helper), "--defaults", str(defaults),
+        str(helper), "--defaults", str(defaults),
         "merge-opencode-config", str(config), "opencode-go/glm-5.2",
     ]
     subprocess.run(base + ["max"], check=True)
@@ -169,7 +162,7 @@ def test_opencode_skill_link_is_idempotent(tmp_path: Path) -> None:
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("# Commit\n", encoding="utf-8")
     command = [
-        "python3", str(ROOT / "tests/reference/plugin_defaults.py"),
+        str(ROOT / "target/release/plugin-defaults"),
         "--defaults", str(ROOT / "default.json"),
         "install-opencode-skill", str(home), str(skill), "commit",
     ]

@@ -2,20 +2,11 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
+import subprocess
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tests/reference"))
-SPEC = importlib.util.spec_from_file_location(
-    "generate_marketplaces", ROOT / "tests/reference" / "generate_marketplaces.py"
-)
-assert SPEC and SPEC.loader
-generator = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(generator)
 
 
 def test_generated_catalogs_cover_defaults_with_local_plugin_sources(tmp_path: Path) -> None:
@@ -41,7 +32,11 @@ def test_generated_catalogs_cover_defaults_with_local_plugin_sources(tmp_path: P
         (plugin / ".claude-plugin" / "plugin.json").write_text(json.dumps(manifest))
 
     output = tmp_path / "marketplace"
-    generator.generate(ROOT / "default.json", prompts, output)
+    subprocess.run(
+        [str(ROOT / "target/release/generate-marketplaces"), "--defaults", str(ROOT / "default.json"),
+         "--prompts-root", str(prompts), "--output", str(output)],
+        check=True,
+    )
 
     claude = json.loads((output / ".claude-plugin" / "marketplace.json").read_text())
     codex = json.loads((output / ".agents" / "plugins" / "marketplace.json").read_text())
@@ -58,8 +53,4 @@ def test_generated_catalogs_cover_defaults_with_local_plugin_sources(tmp_path: P
         link = output / "plugins" / name
         assert link.is_symlink()
         assert link.resolve() == (prompts / "plugins" / name).resolve()
-
-    log_path = ROOT / "tests/.log" / "generate_marketplaces.log"
-    assert log_path.is_file()
-    assert "Generated marketplaces for" in log_path.read_text(encoding="utf-8")
     print(None)

@@ -1,62 +1,43 @@
-"""Unit tests for committed defaults and non-destructive settings merges."""
+"""Tests for committed defaults and non-destructive settings merges."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import logging
 import os
-import sys
+import subprocess
 from pathlib import Path
 
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tests/reference"))
-SPEC = importlib.util.spec_from_file_location(
-    "plugin_defaults", ROOT / "tests/reference" / "plugin_defaults.py"
-)
-assert SPEC and SPEC.loader
-plugin_defaults = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(plugin_defaults)
-LOGGING_SPEC = importlib.util.spec_from_file_location(
-    "logging_utils", ROOT / "tests/reference" / "logging_utils.py"
-)
-assert LOGGING_SPEC and LOGGING_SPEC.loader
-logging_utils = importlib.util.module_from_spec(LOGGING_SPEC)
-LOGGING_SPEC.loader.exec_module(logging_utils)
+
+
+def run_defaults(command: str, *arguments: object, defaults: Path = ROOT / "default.json") -> None:
+    """Run one public plugin-defaults command.
+
+    Parameters: command - subcommand; arguments - its operands; defaults - catalog path.
+    Returns: None; a failed command raises ValueError with its error text.
+    """
+    print(f"command={command!r}, arguments={arguments!r}, defaults={defaults!r}")
+    result = subprocess.run(
+        [str(ROOT / "target/release/plugin-defaults"), "--defaults", str(defaults), command, *map(str, arguments)],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode != 0:
+        raise ValueError(result.stderr)
+    print(None)
 
 
 def defaults() -> dict:
-    return plugin_defaults.load_defaults(ROOT / "default.json")
-
-
-def test_logging_writes_to_repo_local_log() -> None:
-    """Check the public reference result.
+    """Read the committed catalog.
 
     Parameters: none.
-    Returns: None.
+    Returns: the parsed default.json.
     """
     print("parameters=none")
-    logger = logging_utils.get_logger("plugin_defaults_test", "plugin_defaults_test.log")
-
-    @logging_utils.log_call(logger)
-    def sample(value: str) -> str:
-        return value.upper()
-
-    assert sample("trace") == "TRACE"
-    for handler in logger.handlers:
-        handler.flush()
-    log_path = ROOT / "tests/.log" / "plugin_defaults_test.log"
-    assert log_path.is_file()
-    content = log_path.read_text(encoding="utf-8")
-    assert "ENTER test_plugin_defaults.py" in content
-    assert "value='trace'" in content
-    assert "EXIT test_plugin_defaults.py" in content
-    assert "-> 'TRACE'" in content
-    assert logger.level == logging.DEBUG
-    print(None)
+    result = json.loads((ROOT / "default.json").read_text(encoding="utf-8"))
+    print(result)
+    return result
 
 
 def test_merge_claude_settings_preserves_unrelated_values(tmp_path: Path) -> None:
@@ -65,7 +46,7 @@ def test_merge_claude_settings_preserves_unrelated_values(tmp_path: Path) -> Non
         json.dumps({"theme": "dark", "enabledPlugins": {"other@market": False}}),
         encoding="utf-8",
     )
-    plugin_defaults.merge_claude_settings(settings, defaults(), ["refactoring"])
+    run_defaults("merge-claude", settings, "refactoring")
     merged = json.loads(settings.read_text(encoding="utf-8"))
     assert merged["theme"] == "dark"
     assert merged["enabledPlugins"]["other@market"] is False
@@ -82,9 +63,7 @@ def test_merge_claude_settings_preserves_unrelated_values(tmp_path: Path) -> Non
 def test_merge_claude_settings_can_pin_generated_marketplace(tmp_path: Path) -> None:
     settings = tmp_path / "settings.json"
     marketplace = tmp_path / "generated-marketplace"
-    plugin_defaults.merge_claude_settings(
-        settings, defaults(), ["refactoring"], marketplace
-    )
+    run_defaults("merge-claude", settings, "refactoring", "--marketplace-dir", marketplace)
     merged = json.loads(settings.read_text(encoding="utf-8"))
     assert merged["extraKnownMarketplaces"]["programming-prompts"]["source"] == {
         "source": "directory",
@@ -98,7 +77,7 @@ def test_hide_account_sets_env_and_preserves_settings(tmp_path: Path) -> None:
         json.dumps({"model": "opus", "env": {"FOO": "bar"}}),
         encoding="utf-8",
     )
-    plugin_defaults.set_claude_hide_account(settings, True)
+    run_defaults("claude-hide-account", settings)
     merged = json.loads(settings.read_text(encoding="utf-8"))
     assert merged["model"] == "opus"
     assert merged["env"]["FOO"] == "bar"
@@ -108,15 +87,15 @@ def test_hide_account_sets_env_and_preserves_settings(tmp_path: Path) -> None:
 
 def test_hide_account_creates_settings_when_absent(tmp_path: Path) -> None:
     settings = tmp_path / "settings.json"
-    plugin_defaults.set_claude_hide_account(settings, True)
+    run_defaults("claude-hide-account", settings)
     merged = json.loads(settings.read_text(encoding="utf-8"))
     assert merged == {"env": {"CLAUDE_CODE_HIDE_ACCOUNT_INFO": "1"}}
 
 
 def test_hide_account_enable_is_idempotent(tmp_path: Path) -> None:
     settings = tmp_path / "settings.json"
-    plugin_defaults.set_claude_hide_account(settings, True)
-    plugin_defaults.set_claude_hide_account(settings, True)
+    run_defaults("claude-hide-account", settings)
+    run_defaults("claude-hide-account", settings)
     merged = json.loads(settings.read_text(encoding="utf-8"))
     assert merged["env"] == {"CLAUDE_CODE_HIDE_ACCOUNT_INFO": "1"}
 
@@ -132,7 +111,7 @@ def test_hide_account_disable_removes_only_managed_key(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    plugin_defaults.set_claude_hide_account(settings, False)
+    run_defaults("claude-hide-account", settings, "--disable")
     merged = json.loads(settings.read_text(encoding="utf-8"))
     assert merged["model"] == "opus"
     assert merged["env"] == {"FOO": "bar"}
@@ -144,7 +123,7 @@ def test_hide_account_disable_drops_emptied_env_block(tmp_path: Path) -> None:
         json.dumps({"model": "opus", "env": {"CLAUDE_CODE_HIDE_ACCOUNT_INFO": "1"}}),
         encoding="utf-8",
     )
-    plugin_defaults.set_claude_hide_account(settings, False)
+    run_defaults("claude-hide-account", settings, "--disable")
     merged = json.loads(settings.read_text(encoding="utf-8"))
     assert merged == {"model": "opus"}
 
@@ -154,8 +133,8 @@ def test_managed_instruction_merge_is_idempotent(tmp_path: Path) -> None:
     body = tmp_path / "instructions.md"
     target.write_text("# Existing\n", encoding="utf-8")
     body.write_text("Use the setup skill.\n", encoding="utf-8")
-    plugin_defaults.merge_instructions(target, "sample-plugin", body)
-    plugin_defaults.merge_instructions(target, "sample-plugin", body)
+    run_defaults("merge-instructions", target, "sample-plugin", body)
+    run_defaults("merge-instructions", target, "sample-plugin", body)
     content = target.read_text(encoding="utf-8")
     assert content.startswith("# Existing")
     assert content.count("programming-prompts:sample-plugin:start") == 1
@@ -169,13 +148,7 @@ def test_install_direct_skill_links_codex_and_copies_claude(tmp_path: Path) -> N
     skill_source.mkdir(parents=True)
     (skill_source / "SKILL.md").write_text("# Commit\n", encoding="utf-8")
 
-    plugin_defaults.install_direct_skill(
-        home,
-        prompts,
-        "commit-guidelines",
-        "commit",
-        codex_home=home / ".codex-qwen",
-    )
+    run_defaults("install-direct-skill", home, prompts, "commit-guidelines", "commit", "--codex-home", home / ".codex-qwen")
 
     codex_skill = home / ".codex-qwen" / "skills" / "commit"
     claude_skill = home / ".claude" / "skills" / "commit"
@@ -204,9 +177,7 @@ def test_cleanup_legacy_plugin_files_removes_only_matching_prompt_assets(
     claude_plugin.mkdir(parents=True)
     (claude_plugin / "SKILL.md").write_text("# Refactoring\n", encoding="utf-8")
 
-    plugin_defaults.cleanup_legacy_plugin_files(
-        home, prompts, "refactoring", "refactoring"
-    )
+    run_defaults("cleanup-legacy", home, prompts, "refactoring", "refactoring")
 
     assert not (codex_skills / "refactoring").exists()
     assert (codex_skills / "unrelated").is_symlink()
@@ -230,13 +201,7 @@ def test_cleanup_legacy_honors_alternate_codex_home_and_broken_links(
     assert qwen_skills.joinpath("refactoring").is_symlink()
     assert not qwen_skills.joinpath("refactoring").exists()  # broken target
 
-    plugin_defaults.cleanup_legacy_plugin_files(
-        home,
-        prompts,
-        "refactoring",
-        "refactoring",
-        codex_home=home / ".codex-qwen",
-    )
+    run_defaults("cleanup-legacy", home, prompts, "refactoring", "refactoring", "--codex-home", home / ".codex-qwen")
 
     assert not qwen_skills.joinpath("refactoring").is_symlink()
     # The default .codex home must be untouched when an alternate home is given.
@@ -263,8 +228,8 @@ def test_native_skill_migration_removes_only_managed_plugin_state(tmp_path: Path
     unrelated = home / ".grok" / "plugins" / "other"
     os.symlink(tmp_path / "other", unrelated)
 
-    plugin_defaults.cleanup_migrated_plugin(home, prompts, "ssh-vm", "programming-prompts")
-    plugin_defaults.cleanup_migrated_plugin(home, prompts, "ssh-vm", "programming-prompts")
+    run_defaults("cleanup-migrated-plugin", home, prompts, "ssh-vm", "programming-prompts")
+    run_defaults("cleanup-migrated-plugin", home, prompts, "ssh-vm", "programming-prompts")
 
     for relative in (".cline/plugins", ".grok/plugins", ".config/opencode/plugins"):
         assert not (home / relative / "ssh-vm").is_symlink()
@@ -281,8 +246,8 @@ def test_cursor_skill_installs_idempotently_and_preserves_user_content(tmp_path:
     source.mkdir(parents=True)
     (source / "SKILL.md").write_text("# SSH VM\n", encoding="utf-8")
 
-    plugin_defaults.install_cursor_skill(home, source, "ssh-vm")
-    plugin_defaults.install_cursor_skill(home, source, "ssh-vm")
+    run_defaults("install-cursor-skill", home, source, "ssh-vm")
+    run_defaults("install-cursor-skill", home, source, "ssh-vm")
     target = home / ".cursor" / "skills" / "ssh-vm"
     assert target.is_symlink()
     assert target.resolve() == source.resolve()
@@ -291,7 +256,7 @@ def test_cursor_skill_installs_idempotently_and_preserves_user_content(tmp_path:
     target.mkdir()
     (target / "SKILL.md").write_text("user skill\n", encoding="utf-8")
     with pytest.raises(ValueError, match="unmanaged Cursor skill"):
-        plugin_defaults.install_cursor_skill(home, source, "ssh-vm")
+        run_defaults("install-cursor-skill", home, source, "ssh-vm")
     assert (target / "SKILL.md").read_text(encoding="utf-8") == "user skill\n"
 
 
@@ -309,7 +274,7 @@ def test_cline_skill_migrates_links_within_programming_prompts(tmp_path: Path) -
     target.parent.mkdir(parents=True)
     os.symlink(old, target)
 
-    plugin_defaults.install_cline_skill(home, new, "commit")
+    run_defaults("install-cline-skill", home, new, "commit")
 
     assert target.resolve() == new.resolve()
 
@@ -321,7 +286,7 @@ def test_cline_plugin_links_bundle_into_cline_plugins(tmp_path: Path) -> None:
     (source / "skills" / "commit").mkdir(parents=True)
     (source / "skills" / "commit" / "SKILL.md").write_text("# Commit\n", encoding="utf-8")
 
-    plugin_defaults.install_cline_plugin(home, source, "commit-guidelines")
+    run_defaults("install-cline-plugin", home, source, "commit-guidelines")
 
     target = home / ".cline" / "plugins" / "commit-guidelines"
     assert target.is_symlink()
@@ -342,7 +307,7 @@ def test_cline_plugin_preserves_unmanaged_content(tmp_path: Path) -> None:
     import pytest
 
     with pytest.raises(ValueError):
-        plugin_defaults.install_cline_plugin(home, source, "commit-guidelines")
+        run_defaults("install-cline-plugin", home, source, "commit-guidelines")
     assert (target / "user-plugin.ts").read_text(encoding="utf-8") == "// user content\n"
 
 
@@ -355,8 +320,8 @@ def test_cline_plugin_is_idempotent(tmp_path: Path) -> None:
         "# Guidelines\n", encoding="utf-8"
     )
 
-    plugin_defaults.install_cline_plugin(home, source, "general-programming-guidelines")
-    plugin_defaults.install_cline_plugin(home, source, "general-programming-guidelines")
+    run_defaults("install-cline-plugin", home, source, "general-programming-guidelines")
+    run_defaults("install-cline-plugin", home, source, "general-programming-guidelines")
 
     target = home / ".cline" / "plugins" / "general-programming-guidelines"
     assert target.is_symlink()
@@ -371,14 +336,7 @@ def test_install_direct_skill_supports_dispatch_skill_source(tmp_path: Path) -> 
     skill_source.mkdir(parents=True)
     (skill_source / "SKILL.md").write_text("# SEO\n", encoding="utf-8")
 
-    plugin_defaults.install_direct_skill(
-        home,
-        prompts,
-        "github-seo",
-        "github-seo",
-        codex_home=home / ".codex",
-        source_dir="dispatch-skills",
-    )
+    run_defaults("install-direct-skill", home, prompts, "github-seo", "github-seo", "--codex-home", home / ".codex", "--source-dir", "dispatch-skills")
 
     codex_skill = home / ".codex" / "skills" / "github-seo"
     claude_skill = home / ".claude" / "skills" / "github-seo"
@@ -390,13 +348,7 @@ def test_install_direct_skill_supports_dispatch_skill_source(tmp_path: Path) -> 
 def test_install_direct_skill_rejects_unknown_source_directory(tmp_path: Path) -> None:
     """Only the two supported prompt layouts may be installed as skills."""
     try:
-        plugin_defaults.install_direct_skill(
-            tmp_path / "home",
-            tmp_path / "prompts",
-            "github-seo",
-            "github-seo",
-            source_dir="../etc",
-        )
+        run_defaults("install-direct-skill", tmp_path / "home", tmp_path / "prompts", "github-seo", "github-seo", "--source-dir", "../etc")
     except ValueError as error:
         assert "source directory" in str(error)
     else:  # pragma: no cover - defensive
@@ -423,10 +375,10 @@ def test_dispatch_skill_kind_is_accepted_and_validated(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    parsed = plugin_defaults.load_defaults(config)
+    parsed = config
     prompts = tmp_path / "programming_prompts"
     try:
-        plugin_defaults.validate_sources(parsed, prompts)
+        run_defaults("validate", prompts, defaults=parsed)
     except ValueError as error:
         assert "dispatch skill" in str(error)
     else:  # pragma: no cover - defensive
@@ -435,7 +387,7 @@ def test_dispatch_skill_kind_is_accepted_and_validated(tmp_path: Path) -> None:
     body = prompts / "dispatch-skills" / "github-seo"
     body.mkdir(parents=True)
     (body / "SKILL.md").write_text("# SEO\n", encoding="utf-8")
-    plugin_defaults.validate_sources(parsed, prompts)
+    run_defaults("validate", prompts, defaults=parsed)
 
 
 def test_committed_defaults_ship_the_seo_dispatch_skill() -> None:

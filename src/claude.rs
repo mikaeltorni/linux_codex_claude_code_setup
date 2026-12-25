@@ -28,7 +28,10 @@ pub(crate) fn install(home: &Path) -> Result<(), String> {
     require_tools(&["curl", "bash", "sha256sum", "timeout"])?;
     let launcher = home.join(".local/bin/claude");
     if fs::symlink_metadata(&launcher).is_ok() && !launcher.exists() {
-        eprintln!("Removing dangling Claude Code launcher: {}", launcher.display());
+        eprintln!(
+            "Removing dangling Claude Code launcher: {}",
+            launcher.display()
+        );
         fs::remove_file(&launcher).map_err(|e| e.to_string())?;
     }
     let mut paths = vec![home.join(".local/bin")];
@@ -68,7 +71,7 @@ pub(crate) fn install(home: &Path) -> Result<(), String> {
                     .arg(&script)
                     .arg(CLAUDE_CODE_VERSION)
                     .env("HOME", home)
-                .env("PATH", &path),
+                    .env("PATH", &path),
             )?;
             Ok::<_, String>(())
         })();

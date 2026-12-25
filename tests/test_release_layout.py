@@ -1,21 +1,18 @@
-"""Release layout keeps legacy parity oracles separate from executable setup code."""
+"""The release ships native helpers and no Python runtime."""
 
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ORACLES = ("codex_history_sync.py", "codex_reserve_policy.py", "generate_marketplaces.py", "generate_model_catalog.py", "logging_utils.py", "plugin_defaults.py")
 
 
-def test_python_parity_oracles_are_test_only():
-    """Keep immutable legacy behavior available without shipping a Python runtime path.
+def test_scripts_ship_no_python():
+    """Ship no Python in the runtime scripts.
 
     Parameters: none.
     Returns: None.
     """
     print("parameters=none")
     assert not list((ROOT / "scripts").glob("*.py"))
-    for name in ORACLES:
-        assert (ROOT / "tests/reference" / name).is_file(), name
     print(None)
 
 

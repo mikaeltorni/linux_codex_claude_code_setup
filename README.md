@@ -26,7 +26,7 @@ It installs and configures vendor CLIs on Linux, with optional Cline, Grok, open
 - Register selected `programming_prompts` plugins and per-skill defaults for Claude Code and Codex.
 - Use native Rust management commands for marketplaces, model catalogs, account instances, and history sync.
 
-The installed management commands, account launchers, provider launchers, and delayed updater are Rust binaries. Shell files retain Rust bootstrapping and the shared installer/authentication bridges; legacy Python implementations remain under `tests/reference` as parity oracles.
+The installed management commands, account launchers, provider launchers, and delayed updater are Rust binaries. Shell files retain Rust bootstrapping and the shared installer/authentication bridges.
 
 ## Linux Codex and Claude Code installation
 
@@ -384,8 +384,7 @@ bash -n install.sh lib/*.sh installer/components.sh
 
 Run `bash scripts/verify_release.sh` for the full gate: strict Clippy, Rust
 tests, a locked release build, and pytest. Python 3.11+ and pytest are development
-requirements; the retained Python reference implementations use the standard
-library. The upstream Codex code-mode build can also require Python as a build
+requirements. The upstream Codex code-mode build can also require Python as a build
 tool. The npm package-context tests also require Node.js.
 
 Run this gate from a standalone checkout for core release checks. Integration checks that read an optional sibling checkout run when that checkout is present.
@@ -438,8 +437,8 @@ Use `bash install.sh --select codex_cli` to install the native runtime and apply
 the policy. Its standalone configuration entrypoint is
 `codex-reserve-policy --home /path/to/home --codex /path/to/native/codex`.
 It accepts those two required path options and `--help`. The regression runner
-is `python3 -m unittest discover -s tests -p test_codex_reserve_policy.py -v`;
-see [coverage](tests/reserve_policy_coverage.md) for isolated native-RPC checks.
+is `python3 -m unittest discover -s tests -p test_rust_reserve_policy.py -v`;
+see [coverage](tests/rust_reserve_policy_coverage.md) for isolated native-RPC checks.
 
 ### Selecting a branch in the local Codex fork
 

@@ -355,18 +355,12 @@ def test_installer_logging_contract_is_explicit() -> None:
     installer = (ROOT / "install.sh").read_text(encoding="utf-8")
     cli = (ROOT / "lib" / "cli_installation.sh").read_text(encoding="utf-8")
     shell_logging = (ROOT / "lib" / "logging.sh").read_text(encoding="utf-8")
-    python_logging = (ROOT / "tests/reference" / "logging_utils.py").read_text(
-        encoding="utf-8"
-    )
     assert ".log/" in gitignore
     assert 'source "$SCRIPT_DIR/lib/logging.sh"' in installer
     assert 'run_with_installer_log _isc_apply_plan "$ISC_ARGUMENT_ORIGIN"' in installer
     assert 'log_dir="$SCRIPT_DIR/.log"' in shell_logging
     assert 'tee "$log_file"' in shell_logging
     assert installer.index('if isc_route_readonly_args "$@"; then exit $?; fi') < installer.index('  run_installer "$@"')
-    assert "def get_logger(" in python_logging
-    assert "def log_call(" in python_logging
-    assert "configure_logger" not in python_logging
     claude = (ROOT / "src/claude.rs").read_text(encoding="utf-8")
     assert "Claude update failed; retaining the installed executable" in claude
     print(None)

@@ -62,11 +62,7 @@ def test_every_selected_prompt_is_exposed_natively_to_grok() -> None:
     """
     print("parameters=none")
     installer = (ROOT / "lib/plugin_installation.sh").read_text(encoding="utf-8")
-    helper = (ROOT / "tests/reference/plugin_defaults.py").read_text(encoding="utf-8")
     assert "run_prompt_owner install-plugin" in installer
-    assert "install-grok-skill" in helper
-    assert "install-grok-plugin" in helper
-    assert 'home / ".grok" / "skills"' in helper
     print(None)
 
 
@@ -98,9 +94,6 @@ def test_grok_model_customization_is_merged_without_overwriting_config() -> None
     """
     print("parameters=none")
     cli = (ROOT / "src/vendors.rs").read_text(encoding="utf-8")
-    helper = (ROOT / "tests/reference/plugin_defaults.py").read_text(encoding="utf-8")
-    assert "merge-grok-config" in helper
-    assert "env_key" in helper
     assert "GROK_MODEL_BASE_URL" in cli
     print(None)
 
@@ -116,10 +109,10 @@ def test_grok_skill_and_config_writes_are_idempotent(tmp_path: Path) -> None:
     skill = tmp_path / "prompts" / "skills" / "commit"
     skill.mkdir(parents=True)
     (skill / "SKILL.md").write_text("# Commit\n", encoding="utf-8")
-    helper = ROOT / "tests/reference/plugin_defaults.py"
+    helper = ROOT / "target/release/plugin-defaults"
     defaults = ROOT / "default.json"
     command = [
-        "python3", str(helper), "--defaults", str(defaults),
+        str(helper), "--defaults", str(defaults),
         "install-grok-skill", str(home), str(skill), "commit",
     ]
     subprocess.run(command, check=True)
@@ -130,7 +123,7 @@ def test_grok_skill_and_config_writes_are_idempotent(tmp_path: Path) -> None:
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text("[ui]\npermission_mode = \"ask\"\n", encoding="utf-8")
     merge = [
-        "python3", str(helper), "--defaults", str(defaults),
+        str(helper), "--defaults", str(defaults),
         "merge-grok-config", str(config), "company", "model-id",
         "https://api.example.test/v1", "COMPANY_API_KEY",
     ]
