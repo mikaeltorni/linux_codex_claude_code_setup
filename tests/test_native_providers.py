@@ -56,7 +56,7 @@ def test_native_providers_install_repeat_launch_and_preserve_user_state(tmp_path
     """
     print(f"tmp_path={tmp_path}")
     home, env = provider_fixture(tmp_path)
-    for kind, alias, config_name, model in (("qwen", "qwen", ".codex-qwen", "qwen3.8-27b"), ("openrouter", "openr", ".codex-openrouter", "stealth/ox-alpha")):
+    for kind, alias, config_name, model in (("qwen", "qwen", ".codex-qwen", "qwen4-35b-a3b"), ("openrouter", "openr", ".codex-openrouter", "stealth/ox-alpha")):
         assert invoke(home, env, "detect", kind).returncode == 1
         cfg = home / config_name
         cfg.mkdir()
@@ -73,8 +73,11 @@ def test_native_providers_install_repeat_launch_and_preserve_user_state(tmp_path
         saved = tomllib.loads((cfg / "config.toml").read_text())
         assert saved["unrelated"] == "keep" and saved["features"]["custom"] is True
         assert saved["model"] == model and saved["tui"]["status_line"]
+        assert saved["model_context_window"] == 131072
+        assert saved["model_auto_compact_token_limit"] == 114688
         catalog = json.loads((cfg / "model-catalog.json").read_text())
         assert catalog["models"][0]["slug"] == model
+        assert catalog["models"][0]["context_window"] == 131072
         launched = subprocess.run([str(home / ".local/bin" / alias), "resume", "a b"], env=dict(env, OPENROUTER_API_KEY="fixture-key", FIXTURE_EXIT="19"), capture_output=True, text=True, cwd=tmp_path)
         assert launched.returncode == 19, launched.stderr
         data = json.loads(launched.stdout)
