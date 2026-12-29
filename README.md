@@ -66,6 +66,11 @@ See [OpenAI's Codex CLI guide](https://learn.chatgpt.com/docs/codex/cli) and [An
 
 ## Environment variables
 
+Set `MT_STACK_VERBOSE=1` to show native prompt catalog diagnostics on stderr
+during `bash install.sh --list-components`. By default, only errors appear there.
+If an older local helper still prints traces, rebuild it with
+`cargo build --locked --release --bin plugin-defaults`.
+
 This repository owns the `CCS_*` environment namespace. The installer passes
 `CCS_AUTOUPDATE_*` into the native autoupdater, which persists them into
 `~/.config/linux_codex_claude_code_setup/autoupdate.env`; before writing, the

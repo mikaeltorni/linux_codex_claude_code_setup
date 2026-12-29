@@ -11,7 +11,7 @@ use super::defaults_text::{is_kebab, py_str};
 /// Parameters: path - committed or explicitly selected defaults document.
 /// Returns: validated marketplace metadata and prompt entries.
 pub(crate) fn load_defaults(path: &Path) -> Result<Value, String> {
-    eprintln!("path={path:?}");
+    defaults_trace!("path={path:?}");
     let data: Value = serde_json::from_str(&fs::read_to_string(path).map_err(|error| error.to_string())?)
         .map_err(|error| error.to_string())?;
     let marketplace = data.get("marketplace").cloned().unwrap_or_else(|| Value::Object(Map::new()));
@@ -42,7 +42,7 @@ pub(crate) fn load_defaults(path: &Path) -> Result<Value, String> {
         }
         seen.push(plugin.to_string());
     }
-    eprintln!("{data:?}");
+    defaults_trace!("{data:?}");
     Ok(data)
 }
 

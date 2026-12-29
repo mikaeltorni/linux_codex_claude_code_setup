@@ -14,17 +14,17 @@ use super::defaults_install::{install_direct, install_plugin, install_skill};
 /// Parameters: args - parsed defaults path and command operands.
 /// Returns: command output, or a configuration/operation failure.
 pub fn run_defaults(args: &DefaultsArgs) -> Result<String, String> {
-    eprintln!("args={args:?}");
+    defaults_trace!("args={args:?}");
     let defaults = load_defaults(&args.defaults)?;
     let result = run_with_defaults(&args.command, &defaults)?;
-    eprintln!("{result:?}"); Ok(result)
+    defaults_trace!("{result:?}"); Ok(result)
 }
 
 /// Execute a typed defaults operation with an already validated catalog.
 /// Parameters: command - converted operation operands; defaults - validated shared catalog.
 /// Returns: operation output or its error.
 pub(crate) fn run_with_defaults(command: &Command, defaults: &Value) -> Result<String, String> {
-    eprintln!("command={command:?}, defaults={defaults:?}");
+    defaults_trace!("command={command:?}, defaults={defaults:?}");
     let result: Result<String, String> = match command {
         Command::List => Ok(list_rows(defaults)),
         Command::Validate { prompts_root } => {
@@ -73,6 +73,6 @@ pub(crate) fn run_with_defaults(command: &Command, defaults: &Value) -> Result<S
         }
     };
     let result = result?;
-    eprintln!("{result:?}");
+    defaults_trace!("{result:?}");
     Ok(result)
 }
