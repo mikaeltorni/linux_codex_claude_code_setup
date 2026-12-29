@@ -2,13 +2,15 @@
 
 This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
 
+Cline (`cline_cli`) requires Node.js 22 and npm. The Mt_stack workstation profile reuses an existing installation or installs the `nodejs` component from [linux_installations_setup](https://github.com/mikaeltorni/linux_installations_setup) first. For standalone setup on a clean machine, install that component before selecting Cline.
+
 Skill and plugin components fetch the [Programming Prompts source](https://github.com/mikaeltorni/programming_prompts) when needed and reuse an existing checkout. The default Codex source build uses the [Codex fork](https://github.com/mikaeltorni/codex) and clones it if missing. The npm source is also available.
 
 Linux Codex and Claude Code Setup is a Linux CLI installer for developers who need isolated accounts, selectable Codex sources, and programming-prompts plugins.
 
 It installs and configures vendor CLIs on Linux, with optional Cline, Grok, opencode, and Mistral Vibe components. This repository is part of `installation_scripts`, which provides the wider setup framework.
 
-[![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_codex_claude_code_setup)](https://github.com/mikaeltorni/linux_codex_claude_code_setup/commits/main)
+[![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_codex_claude_code_setup)](https://github.com/mikaeltorni/linux_codex_claude_code_setup/commits/master)
 [![Commit activity](https://img.shields.io/github/commit-activity/m/mikaeltorni/linux_codex_claude_code_setup)](https://github.com/mikaeltorni/linux_codex_claude_code_setup/graphs/commit-activity)
 [![Issues](https://img.shields.io/github/issues/mikaeltorni/linux_codex_claude_code_setup)](https://github.com/mikaeltorni/linux_codex_claude_code_setup/issues)
 
@@ -33,6 +35,8 @@ The installed management commands, account launchers, provider launchers, and de
 Run the barebones installer from a Linux user account with network access. It builds the native management tools and installs selected commands under the user's home; the npm Codex source also requires Node.js and npm.
 
 ```bash
+git clone https://github.com/mikaeltorni/linux_codex_claude_code_setup.git
+cd linux_codex_claude_code_setup
 bash install.sh --barebones --select codex_cli,claude_code
 ```
 
@@ -173,8 +177,8 @@ delayed Claude/Cline updater does not update either Codex source; rerun the
 selected Codex install command for updates. Fork synchronization and the Reserve
 opt-out postflight apply to the fork source.
 
-For a vendor-only installation outside this repository's managed prefix,
-OpenAI's command is `npm install -g @openai/codex@latest`. Use the managed
+To install the latest release outside the managed prefix and version pin,
+run `npm install -g @openai/codex@latest`. Use the managed
 commands above to integrate standalone accounts and the saved hook preference.
 
 New shells receive the user command directory automatically. Refresh an
@@ -329,7 +333,7 @@ and everything else is optional:
   `cx1`/`codex1`, `cx2`/`codex2`, and numbered Claude aliases without ACC.
   Fresh component installs choose three Codex accounts and one Claude account;
   use the configure action or explicit counts to change them.
-- `codex_hook_trust` — enabled by default. Adds the saved hook-review bypass at
+- `codex_hook_trust` — off by default. Enables the hook-review bypass at
   the common Codex launch point. Uninstalling this component restores review.
 - `plugin-*`, `skill-*`, and `dispatch-skill-*` — separate **Plugins** and **Skills** menu sections,
   with one independently selectable component per `programming_prompts` entry.
@@ -531,8 +535,7 @@ installation. Future Bash/login shells receive the PATH entry automatically.
 
 ### Configuring the Codex hook trust preference
 
-Hook-trust skipping is enabled in the committed defaults and can be controlled
-independently of account counts:
+Codex asks for hook review by default. You can opt out independently of account counts.
 
 ```bash
 bash install.sh --barebones --skip-hook-trust-confirmation
@@ -549,7 +552,7 @@ component explicitly enables skipping; its uninstall restores review. The
 choice is stored in
 `~/.config/linux_codex_claude_code_setup/preferences.json`.
 
-The native launcher adds Codex's documented
+When skipping is enabled, the native launcher adds Codex's documented
 [`--dangerously-bypass-hook-trust`](https://learn.chatgpt.com/docs/hooks)
 flag, which runs enabled hooks without their individual trust review. It acts
 at the common raw entrypoint, covering standalone aliases and existing ACC
