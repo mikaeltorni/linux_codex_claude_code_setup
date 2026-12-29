@@ -18,6 +18,8 @@ It installs and configures vendor CLIs on Linux, with optional Cline, Grok, open
 
 ![Diagram showing Linux CLI setup flow from selecting Codex and Claude Code components through user-local installation, account and plugin configuration, and launching the selected CLIs.](docs/linux-cli-setup-flow.svg)
 
+See the [installer architecture](docs/architecture.md) for a Mermaid diagram of the install paths, native tools, and project ownership boundaries.
+
 [Programming Prompts](https://github.com/mikaeltorni/programming_prompts) owns the skills and plugin content. The [public Codex fork](https://github.com/mikaeltorni/codex) provides the optional native source build.
 
 ## Linux CLI installer features
