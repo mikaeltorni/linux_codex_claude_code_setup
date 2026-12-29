@@ -624,9 +624,11 @@ pub fn execute(args: &InstallArgs) -> Result<String, String> {
                 crate::preferences::configure(&args.home, args.skip_hook_trust, &installed_hook_engine)?;
             }
             if let Some(raw) = raw {
-                if args.codex_source == CodexSource::Fork {
-                    crate::reserve_policy::disable_reserve_switch(&args.home, &raw)?;
-                }
+                crate::reserve_policy::apply_codex_policies(
+                    &args.home,
+                    &raw,
+                    args.codex_source == CodexSource::Fork,
+                )?;
             }
             configure_path(&args.home)?;
             "Barebones installation complete. Sign in separately through each CLI; add ~/.local/bin to your current PATH to use the installed commands.".into()
