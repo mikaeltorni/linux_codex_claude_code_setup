@@ -3,6 +3,15 @@
 //! Thin facade over the focused `defaults_*` sibling modules: every original
 //! public name is re-exported here so every caller works unchanged.
 
+// Keep native discovery diagnostics separate from unconditional CLI errors.
+macro_rules! defaults_trace {
+    ($($arg:tt)*) => {
+        if std::env::var("MT_STACK_VERBOSE").as_deref() == Ok("1") {
+            eprintln!($($arg)*);
+        }
+    };
+}
+
 #[path = "defaults_args.rs"]
 mod defaults_args;
 #[path = "defaults_catalog.rs"]

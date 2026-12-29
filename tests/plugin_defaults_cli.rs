@@ -54,14 +54,20 @@ github-seo\tgithub-seo\tGitHub SEO (dispatch)\ton\tdispatch-skill
 github-portfolio-scan\tgithub-portfolio-scan\tGitHub Portfolio Scan (dispatch)\ton\tdispatch-skill
 worktree-cleanup\tworktree-cleanup\tWorktree Cleanup (dispatch)\ton\tdispatch-skill
 ";
-    for _ in 0..2 {
-        let result = run(&[
-            "--defaults",
-            defaults.to_str().unwrap(),
-            "list",
-        ]);
+    for verbose in ["0", "1"] {
+        let result = Command::new(env!("CARGO_BIN_EXE_plugin-defaults"))
+            .env("MT_STACK_VERBOSE", verbose)
+            .arg("--defaults")
+            .arg(&defaults)
+            .arg("list")
+            .output()
+            .expect("plugin-defaults runs");
         assert_eq!(result.status.code(), Some(0), "{:?}", result);
-        assert!(String::from_utf8_lossy(&result.stderr).contains("args="), "{:?}", result);
+        if verbose == "1" {
+            assert!(String::from_utf8_lossy(&result.stderr).contains("args="), "{:?}", result);
+        } else {
+            assert!(result.stderr.is_empty(), "{:?}", result);
+        }
         assert_eq!(String::from_utf8(result.stdout).unwrap(), expected);
     }
     println!("None");
