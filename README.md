@@ -431,16 +431,22 @@ This notice is intended to clarify the nature of the project and does not impose
 
 For the fork source, the installer postflight sets `[features] luna_reserve_auto_switch = false` in
 `~/.codex/config.toml`, every existing `~/.codex-*` home, and each separate
-`*.config.toml` profile. It uses the native Codex TOML editor on private copies
-and preserves unrelated settings/comments. Repeated installs keep the opt-out.
+`*.config.toml` profile. For both fork and official npm Codex installs, it also sets
+`[agents] max_concurrent_threads_per_session = 64` (raising Codex's default 3-subagent cap
+to 64 concurrent subagents) in every home and profile where `[features] multi_agent` is not
+`false` and no explicit concurrency limit (`agents.max_concurrent_threads_per_session`,
+`agents.max_threads`, or `features.multi_agent_v2.max_concurrent_threads_per_session`) is
+already configured. It uses the native Codex TOML editor on private copies and preserves
+unrelated settings, comments, and explicit user limits. Repeated installs keep both settings.
 The selected local fork must contain the Reserve opt-out feature; restart or
-resume existing CLI sessions after rebuilding that runtime.
+resume existing CLI sessions after updating configuration or rebuilding the runtime.
 
 Use `bash install.sh --select codex_cli` to install the native runtime and apply
 the policy. Its standalone configuration entrypoint is
-`codex-reserve-policy --home /path/to/home --codex /path/to/native/codex`.
-It accepts those two required path options and `--help`. The regression runner
-is `python3 -m unittest discover -s tests -p test_rust_reserve_policy.py -v`;
+`codex-reserve-policy --home /path/to/home --codex /path/to/native/codex [--no-reserve]`.
+It accepts those two required path options, `--no-reserve` (used for official npm Codex to
+skip the fork-only Reserve flag while still setting subagent concurrency), and `--help`. The
+regression runner is `python3 -m unittest discover -s tests -p test_rust_reserve_policy.py -v`;
 see [coverage](tests/rust_reserve_policy_coverage.md) for isolated native-RPC checks.
 
 ### Selecting a branch in the local Codex fork
@@ -574,7 +580,7 @@ setup-json marketplace-root NAME < cli-state.json
 setup-json contains {ARRAY_FIELD|-} KEY VALUE < cli-state.json
 setup-json claude-marketplace FILE NAME DIRECTORY
 setup-json --help
-codex-reserve-policy --home HOME --codex NATIVE_CODEX
+codex-reserve-policy --home HOME --codex NATIVE_CODEX [--no-reserve]
 codex-reserve-policy --help
 ```
 

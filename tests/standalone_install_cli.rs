@@ -48,11 +48,18 @@ cat > target/release/codex <<'CLI'
 #!/bin/bash
 [[ "${1:-}" != --dangerously-bypass-hook-trust ]] || shift
 if [[ "${1:-}" == app-server ]]; then
-  read -r request
-  printf '{"id":1,"result":{}}\n'
-  read -r request
-  printf '[features]\nluna_reserve_auto_switch = false\n' > "$CODEX_HOME/config.toml"
-  printf '{"id":2,"result":{}}\n'
+  while read -r request; do
+    id=$(printf '%s' "$request" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+    case "$request" in
+      *luna_reserve_auto_switch*)
+        printf '\n[features]\nluna_reserve_auto_switch = false\n' >> "$CODEX_HOME/config.toml"
+        ;;
+      *max_concurrent_threads_per_session*)
+        printf '\n[agents]\nmax_concurrent_threads_per_session = 64\n' >> "$CODEX_HOME/config.toml"
+        ;;
+    esac
+    printf '{"id":%s,"result":{}}\n' "$id"
+  done
 else
   printf 'mock codex\n%s\n' "$CODEX_HOME"
 fi
@@ -300,11 +307,10 @@ fn codex_install_uses_the_selected_local_revision() {
             String::from_utf8(launched.stdout).unwrap(),
             format!("mock codex\n{}\n", home.join(".codex-account-3").display())
         );
-        assert!(
-            fs::read_to_string(home.join(".codex-account-3/config.toml"))
-                .unwrap()
-                .contains("luna_reserve_auto_switch = false")
-        );
+        let account3_config =
+            fs::read_to_string(home.join(".codex-account-3/config.toml")).unwrap();
+        assert!(account3_config.contains("luna_reserve_auto_switch = false"));
+        assert!(account3_config.contains("max_concurrent_threads_per_session = 64"));
     }
     assert_eq!(
         fs::read_to_string(home.join("builds"))
@@ -535,7 +541,26 @@ set -eu
 [[ "$*" == *'@openai/codex@0.172.0'* ]] || exit 91
 stage="$4"
 mkdir -p "$stage/bin" "$stage/lib/node_modules/@openai/codex/bin"
-printf '#!/bin/sh\necho npm-codex\n' > "$stage/lib/node_modules/@openai/codex/bin/codex.js"
+cat > "$stage/lib/node_modules/@openai/codex/bin/codex.js" <<'CLI'
+#!/bin/bash
+[[ "${1:-}" != --dangerously-bypass-hook-trust ]] || shift
+if [[ "${1:-}" == app-server ]]; then
+  while read -r request; do
+    id=$(printf '%s' "$request" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+    case "$request" in
+      *max_concurrent_threads_per_session*)
+        printf '\n[agents]\nmax_concurrent_threads_per_session = 64\n' >> "$CODEX_HOME/config.toml"
+        ;;
+      *luna_reserve_auto_switch*)
+        printf '\n[features]\nluna_reserve_auto_switch = false\n' >> "$CODEX_HOME/config.toml"
+        ;;
+    esac
+    printf '{"id":%s,"result":{}}\n' "$id"
+  done
+else
+  echo npm-codex
+fi
+CLI
 chmod +x "$stage/lib/node_modules/@openai/codex/bin/codex.js"
 ln -s ../lib/node_modules/@openai/codex/bin/codex.js "$stage/bin/codex"
 "#);
@@ -550,6 +575,9 @@ ln -s ../lib/node_modules/@openai/codex/bin/codex.js "$stage/bin/codex"
         assert_eq!(prefix.join("bin/codex-native").is_symlink(), source == Some("npm"));
         assert_eq!(prefix.join("codex-fork-revision").exists(), source != Some("npm"));
     }
+    let cfg = fs::read_to_string(home.join(".codex/config.toml")).unwrap();
+    assert!(cfg.contains("max_concurrent_threads_per_session = 64"));
+    assert!(cfg.contains("luna_reserve_auto_switch = false"));
     assert_eq!(fs::read_to_string(home.join("builds")).unwrap().lines().count(), 1);
     assert_eq!(capture_git_branch(&fork), "main");
     fs::remove_dir_all(root).unwrap();

@@ -1,19 +1,25 @@
-//! Public entry for the installer-owned Reserve opt-out policy.
+//! Public entry for the installer-owned Codex Reserve and subagent concurrency policies.
 
 use codex_claude_setup::reserve_policy::{
-    disable_reserve_switch, parse_reserve_args, ReserveCommand, USAGE,
+    apply_codex_policies, parse_reserve_args, ReserveCommand, USAGE,
 };
 use std::process::ExitCode;
 
-/// Parse paths and delegate all configuration work to the policy operation.
+/// Parse paths and options and delegate all configuration work to the policy operation.
 /// Parameters: none; raw tokens come from process arguments.
 /// Returns: zero for success, two for usage, one for an operation error.
 fn main() -> ExitCode {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let (home, codex) = match parse_reserve_args(&args) {
-        Ok(ReserveCommand::Disable { home, codex }) => (home, codex),
+    eprintln!("args_len={}", args.len());
+    let (home, codex, disable_reserve) = match parse_reserve_args(&args) {
+        Ok(ReserveCommand::Apply {
+            home,
+            codex,
+            disable_reserve,
+        }) => (home, codex, disable_reserve),
         Ok(ReserveCommand::Help) => {
             println!("{USAGE}");
+            eprintln!("ExitCode::SUCCESS");
             return ExitCode::SUCCESS;
         }
         Err(error) => {
@@ -21,8 +27,11 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match disable_reserve_switch(&home, &codex) {
-        Ok(_) => ExitCode::SUCCESS,
+    match apply_codex_policies(&home, &codex, disable_reserve) {
+        Ok(_) => {
+            eprintln!("ExitCode::SUCCESS");
+            ExitCode::SUCCESS
+        }
         Err(error) => {
             eprintln!("{error}");
             ExitCode::from(1)
