@@ -110,7 +110,7 @@ exit 97
     with manifest.open('a') as stream:
         stream.write('\n# Record only fixture core work.\n# Parameters: none. Returns: zero or ninety-one for a requested core failure.\nCORE_NAME() { printf \'parameters=none\\n\' >&2; printf \'core\\n\' >> "$EFFECTS"; if [[ "${CORE_FAIL:-0}" == 1 ]]; then printf \'91\\n\' >&2; return 91; fi; printf \'0\\n\' >&2; }\n# Record installation through the actual public dispatcher.\n# Parameters: none. Returns: zero.\nfixture_install() { printf \'parameters=none\\n\' >&2; printf \'install\\n\' >> "$EFFECTS"; printf \'0\\n\' >&2; }\n# Record removal through the actual public dispatcher.\n# Parameters: none. Returns: zero.\nfixture_remove() { printf \'parameters=none\\n\' >&2; printf \'remove\\n\' >> "$EFFECTS"; printf \'0\\n\' >&2; }\nISC_COMPONENTS=("fixture|Fixture component|on|fixture_install||fixture_remove")\n'.replace('CORE_NAME',core_name))
     with manifest.open('a') as stream:
-        stream.write('\nISC_CORE=fixture_core\nISC_PREFLIGHT=""\nISC_POSTFLIGHT=""\n')
+        stream.write('\nISC_CORE=fixture_core\nISC_PREFLIGHT=""\nISC_PREFLIGHT_REQUIRED=0\nISC_POSTFLIGHT=""\n')
     command = ['bash', str(checkout/'install.sh')]
     status, output = run_terminal(command, environment, b'q')
     assert status == 0 and not effects.exists(), ('cancel',status,output,effects.read_text() if effects.exists() else '')

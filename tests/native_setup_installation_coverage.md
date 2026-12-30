@@ -10,6 +10,7 @@ Runner: `python3 -m pytest -q tests/test_native_setup_installation.py`.
 | Root-mode file ownership | `test_builder_preserves_invoker_toolchain_and_installs_via_target`: mock invoker Cargo validates existing custom environment; every installed ELF passes through target runner. |
 | Clean Rust dependency | `test_builder_bootstraps_when_no_cargo_exists`: mock network/bootstrap, real installation copy, all ELFs asserted. |
 | Failed compiler | `test_failed_build_installs_nothing`: exact failure status, no distribution/user outputs. |
+| Required native build | `test_installer_requires_build_before_using_stale_helpers`: public installation fails with stale executables present, preserves existing tools and records the compiler error. Two successful retries each build once and install the refreshed engine. |
 | Native history lifecycle | `test_history_installs_native_engine_and_preserves_data_on_uninstall`: real installed wrapper merges independently expected history twice, migrates old managed engine, detects and uninstalls without touching histories. |
 
 These installation helpers have no numeric operand contract. CLI arity/conversion

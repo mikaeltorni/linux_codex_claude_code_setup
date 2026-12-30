@@ -815,8 +815,10 @@ chain. Regenerate support from its owner rather than editing copies. Bash and
 Python 3 are needed for this library; project build/runtime requirements above
 still apply.
 
-Native setup helpers build in the accepted installation preflight. Discovery
-uses an existing helper or checksum-bound committed prompt metadata; after
+Native setup helpers must build successfully before the installer applies any
+selected component. If the build fails, the installer reports the failure and
+stops even when older helper binaries are available. Discovery uses an existing
+helper or checksum-bound committed prompt metadata. After
 editing `default.json` in an unbuilt checkout, run `cargo build --locked --release`
 before discovery. The separate `--barebones` native bootstrap and its provider,
 instance and home options remain documented above.

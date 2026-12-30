@@ -250,6 +250,10 @@ if [[ "${1:-}" == app-server ]]; then
   read -r request
   printf '[features]\\nluna_reserve_auto_switch = false\\n' > "$CODEX_HOME/config.toml"
   printf '{"id":2,"result":{}}\\n'
+  read -r request
+  [[ "$request" == *agents.max_concurrent_threads_per_session* && "$request" == *'"value":64'* ]] || exit 1
+  printf '[agents]\\nmax_concurrent_threads_per_session = 64\\n' >> "$CODEX_HOME/config.toml"
+  printf '{"id":3,"result":{}}\\n'
 else
   printf 'fixture codex\\n'
 fi

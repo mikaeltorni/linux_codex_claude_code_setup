@@ -248,6 +248,61 @@ def test_failed_build_installs_nothing(tmp_path):
     print(None)
 
 
+
+def test_installer_requires_build_before_using_stale_helpers(tmp_path):
+    """Stop the public installer on build failure and allow clean and repeated installs.
+
+    Parameters: tmp_path - isolated checkout, tools, and target home.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    checkout, home, env = isolated_checkout(tmp_path)
+    (checkout.parent / "linux_installation_scripts_functions").unlink()
+    release = checkout / "target/release"
+    release.mkdir(parents=True)
+    installed_bin = home / ".local/bin"
+    installed_bin.mkdir(parents=True)
+    stale = "#!/bin/bash\nprintf 'stale engine\\n'\n"
+    for directory in (release, installed_bin):
+        engine = directory / "codex-history-sync"
+        engine.write_text(stale)
+        engine.chmod(0o755)
+    cargo = tmp_path / "tools/cargo"
+    cargo.write_text('''#!/bin/bash
+set -eu
+printf 'fixture Cargo build\\n'
+if [[ "$FIXTURE_BUILD_FAIL" == 1 ]]; then
+    printf 'fixture compiler failed\\n' >&2
+    exit 82
+fi
+printf '#!/bin/bash\\nexit 0\\n' > "$SCRIPT_DIR/target/release/codex-history-sync"
+for name in $FIXTURE_HELPERS; do
+    install -m 755 "$SCRIPT_DIR/target/release/codex-history-sync" "$SCRIPT_DIR/target/release/$name"
+done
+printf '#!/bin/bash\\ncat "$SCRIPT_DIR/installer/prompt_components.tsv"\\n' > "$SCRIPT_DIR/target/release/plugin-defaults"
+chmod +x "$SCRIPT_DIR/target/release/"{codex-history-sync,plugin-defaults}
+''')
+    cargo.chmod(0o755)
+    env["FIXTURE_HELPERS"] = " ".join(name for name in NAMES if name != "codex-history-sync")
+    command = ["bash", "install.sh", "--select", "codex_history_sync"]
+    launcher = installed_bin / "codexsync"
+    failed = subprocess.run(command, cwd=checkout, env=dict(env, FIXTURE_BUILD_FAIL="1"), capture_output=True, text=True)
+    assert (failed.returncode, launcher.exists()) == (1, False), failed.stdout + failed.stderr
+    assert "fixture compiler failed" in failed.stdout
+    assert "required preflight 'agent_cli_preflight' failed" in failed.stdout
+    log, = (checkout / ".log").glob("linux_codex_claude_code_setup-*.log")
+    assert "fixture compiler failed" in log.read_text()
+    assert (installed_bin / "codex-history-sync").read_text() == stale
+    assert not (checkout / "dist").exists()
+    for _ in range(2):
+        result = subprocess.run(command, cwd=checkout, env=dict(env, FIXTURE_BUILD_FAIL="0"), capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stdout.count("fixture Cargo build") == 1, result.stdout
+        assert os.access(launcher, os.X_OK)
+        assert (installed_bin / "codex-history-sync").read_text() == "#!/bin/bash\nexit 0\n"
+    print(None)
+
+
 def test_history_installs_native_engine_and_preserves_data_on_uninstall(tmp_path):
     """Exercise installed codexsync twice and remove only managed helper files.
 
