@@ -86,6 +86,12 @@ their respective products and are not renamed here.
 | --- | --- | --- | --- |
 | `CCS_AUTOUPDATE_DELAY_HOURS` | Hours a release must be published before the autoupdate timer installs it | `24` | read `src/autoupdate.rs`; passed by `lib/agent_autoupdate.sh`; persisted to `~/.config/linux_codex_claude_code_setup/autoupdate.env` |
 | `CCS_AUTOUPDATE_ALLOW_NEWER` | `1` allows registry updates beyond the pinned versions | `0` | read `src/autoupdate.rs` (`ALLOW_NEWER_ENV`); passed by `lib/agent_autoupdate.sh`; persisted to `autoupdate.env` |
+| `CCS_AUTOUPDATE_CLAUDE` | `0` disables the boot/daily auto-update of Claude Code; `1` enables it | `1` | read `src/autoupdate.rs` (`HARNESS_TOGGLES`); passed by `lib/agent_autoupdate.sh`; persisted to `autoupdate.env` |
+| `CCS_AUTOUPDATE_CLINE` | `0` disables the boot/daily auto-update of Cline; `1` enables it | `1` | read `src/autoupdate.rs` (`HARNESS_TOGGLES`); passed by `lib/agent_autoupdate.sh`; persisted to `autoupdate.env` |
+| `CCS_AUTOUPDATE_ANTIGRAVITY` | `0` disables the boot/daily auto-update of Antigravity (`agy update`); `1` enables it | `1` | read `src/autoupdate.rs` (`HARNESS_TOGGLES`); passed by `lib/agent_autoupdate.sh`; persisted to `autoupdate.env` |
+| `CCS_AUTOUPDATE_OPENCODE` | `0` disables the boot/daily auto-update of opencode (`opencode upgrade`); `1` enables it | `1` | read `src/autoupdate.rs` (`HARNESS_TOGGLES`); passed by `lib/agent_autoupdate.sh`; persisted to `autoupdate.env` |
+| `CCS_AUTOUPDATE_VIBE` | `0` disables the boot/daily auto-update of Mistral Vibe (`uv tool upgrade mistral-vibe`); `1` enables it | `1` | read `src/autoupdate.rs` (`HARNESS_TOGGLES`); passed by `lib/agent_autoupdate.sh`; persisted to `autoupdate.env` |
+| `CCS_AUTOUPDATE_STATUS_<HARNESS>` | Output: last run outcome per harness (`updated`, `current`, `missing`, `disabled`, `failed`) plus `CCS_AUTOUPDATE_STATUS_TIME` | written each run | `~/.local/state/linux_codex_claude_code_setup/autoupdate-status.env` |
 | `CCS_PROGRAMMING_PROMPTS_REPOSITORY` | `owner/repo` of the programming-prompts catalog clone (allowlisted to the owner's namespace) | `mikaeltorni/programming_prompts` | read `src/prompt_config.rs`; set in `install.sh`; used by `scripts/ensure_prompt_checkout.sh`, `lib/plugin_installation.sh` |
 | `CCS_SETUP_SOURCE_DIR` | Source-distribution directory used when the binaries run outside the checkout | `~/projects/linux_codex_claude_code_setup` | read `src/provider_config.rs`, `src/prompt_config.rs`, `src/bin/setup-prompts.rs`; set by `lib/setup_generators.sh`, `lib/plugin_installation.sh` |
 | `CCS_PROMPT_DEFAULTS_FILE` | `default.json` path for `setup-prompts install-defaults` | `$SCRIPT_DIR/default.json` | read `lib/plugin_installation.sh` |
@@ -320,11 +326,15 @@ and everything else is optional:
   `OPENCODE_CONFIG_HOME`.
 - `agent_autoupdate` — a systemd **user** timer that, at user-manager startup
   (the first user session after a system reboot) and once a day, updates every
-  installed Claude Code and Cline runtime to the newest stable release that
-  has been published for at least 24 hours. Codex stays on its separately
+  installed Claude Code and Cline runtime (pinned by default, or newest stable
+  release published for at least 24 hours with `CCS_AUTOUPDATE_ALLOW_NEWER=1`)
+  as well as Antigravity (`agy update`), opencode (`opencode upgrade`), and
+  Mistral Vibe (`uv tool upgrade mistral-vibe`). Codex stays on its separately
   selected fork or npm installation. Tune the delay via
-  `CCS_AUTOUPDATE_DELAY_HOURS` in
-  `~/.config/linux_codex_claude_code_setup/autoupdate.env`.
+  `CCS_AUTOUPDATE_DELAY_HOURS`, disable individual harnesses via
+  `CCS_AUTOUPDATE_{CLAUDE,CLINE,ANTIGRAVITY,OPENCODE,VIBE}=0` in
+  `~/.config/linux_codex_claude_code_setup/autoupdate.env`, and inspect last-run
+  results in `~/.local/state/linux_codex_claude_code_setup/autoupdate-status.env`.
 - `codex_history_sync` — installs `codexsync`, a non-destructive union merge of
   Codex chat history across every provider home (`~/.codex`, `~/.codex-qwen`,
   `~/.codex-openrouter`, `~/.codex-nvidia`). Each provider keeps its own session

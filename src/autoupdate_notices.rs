@@ -3,7 +3,15 @@
 use std::path::Path;
 use std::process::Command;
 
-const VARIABLES: [&str; 2] = ["CCS_AUTOUPDATE_DELAY_HOURS", "CCS_AUTOUPDATE_ALLOW_NEWER"];
+const VARIABLES: [&str; 7] = [
+    "CCS_AUTOUPDATE_DELAY_HOURS",
+    "CCS_AUTOUPDATE_ALLOW_NEWER",
+    "CCS_AUTOUPDATE_CLAUDE",
+    "CCS_AUTOUPDATE_CLINE",
+    "CCS_AUTOUPDATE_ANTIGRAVITY",
+    "CCS_AUTOUPDATE_OPENCODE",
+    "CCS_AUTOUPDATE_VIBE",
+];
 
 /// Read one assignment from shell-style text without evaluating it.
 /// Parameters: text - file contents; name - variable name.

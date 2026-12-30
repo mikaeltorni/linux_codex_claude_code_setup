@@ -21,6 +21,91 @@ const CLINE_PINNED_VERSION: &str = "3.0.76";
 /// Environment opt-in that allows registry-driven updates to versions newer
 /// than the pinned ones (CCS_AUTOUPDATE_ALLOW_NEWER=1).
 const ALLOW_NEWER_ENV: &str = "CCS_AUTOUPDATE_ALLOW_NEWER";
+/// Per-harness enable toggles (`1` default, `0` disables) for every harness the
+/// timer updates on boot and daily.
+const HARNESS_TOGGLES: [(&str, &str); 5] = [
+    ("claude", "CCS_AUTOUPDATE_CLAUDE"),
+    ("cline", "CCS_AUTOUPDATE_CLINE"),
+    ("antigravity", "CCS_AUTOUPDATE_ANTIGRAVITY"),
+    ("opencode", "CCS_AUTOUPDATE_OPENCODE"),
+    ("vibe", "CCS_AUTOUPDATE_VIBE"),
+];
+
+/// Decide whether one harness update is enabled from the process env, then the saved env file.
+/// Parameters: home - target home; variable - toggle name such as CCS_AUTOUPDATE_VIBE.
+/// Returns: false only when the toggle is explicitly `0`.
+fn harness_enabled(home: &Path, variable: &str) -> bool {
+    eprintln!("home={home:?}, variable={variable}");
+    let mut value = std::env::var(variable).ok();
+    if value.is_none() {
+        let config = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".config"));
+        let text = fs::read_to_string(config.join("linux_codex_claude_code_setup/autoupdate.env")).unwrap_or_default();
+        for line in text.lines() {
+            if let Some((key, raw)) = line.trim().split_once('=') {
+                if key == variable {
+                    value = Some(raw.trim().trim_matches(['\'', '"']).to_string());
+                }
+            }
+        }
+    }
+    let result = value.as_deref() != Some("0");
+    eprintln!("{result}");
+    result
+}
+
+/// Record each harness's last update outcome as CCS_AUTOUPDATE_STATUS_<HARNESS> lines.
+/// Parameters: home - target home; statuses - (harness, status) pairs.
+/// Returns: None after writing ~/.local/state/linux_codex_claude_code_setup/autoupdate-status.env.
+fn write_status(home: &Path, statuses: &[(String, String)]) -> Result<(), String> {
+    eprintln!("home={home:?}, statuses={statuses:?}");
+    let dir = home.join(".local/state/linux_codex_claude_code_setup");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_secs();
+    let mut text = format!("CCS_AUTOUPDATE_STATUS_TIME={now}\n");
+    for (name, status) in statuses {
+        text.push_str(&format!("CCS_AUTOUPDATE_STATUS_{}={status}\n", name.to_uppercase()));
+    }
+    fs::write(dir.join("autoupdate-status.env"), text).map_err(|e| e.to_string())?;
+    eprintln!("None");
+    Ok(())
+}
+
+/// Run a harness's own self-updater (antigravity, opencode, vibe) with a timeout.
+/// Parameters: home - target home; name - harness name.
+/// Returns: `missing` when the launcher is absent, otherwise `updated` after success.
+fn self_update(home: &Path, name: &str) -> Result<String, String> {
+    eprintln!("home={home:?}, name={name}");
+    let (launcher, mut command) = match name {
+        "antigravity" => {
+            let bin = home.join(".local/bin/agy");
+            let mut c = Command::new("timeout");
+            c.arg("600").arg(&bin).arg("update");
+            (bin, c)
+        }
+        "opencode" => {
+            let bin = home.join(".local/bin/opencode");
+            let mut c = Command::new("timeout");
+            c.arg("600").arg(&bin).arg("upgrade");
+            (bin, c)
+        }
+        _ => {
+            let bin = home.join(".local/bin/vibe");
+            let mut c = Command::new("timeout");
+            c.args(["600", "uv", "tool", "upgrade", "mistral-vibe"]);
+            (bin, c)
+        }
+    };
+    if require_executable(&launcher).is_err() {
+        eprintln!("missing");
+        return Ok("missing".into());
+    }
+    let path = format!("{}:{}", home.join(".local/bin").display(), std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into()));
+    capture(command.env("HOME", home).env("PATH", path).stdin(std::process::Stdio::null()))?;
+    eprintln!("updated");
+    Ok("updated".into())
+}
 
 #[derive(Debug)]
 pub enum Action {
@@ -272,15 +357,22 @@ fn run(home: &Path, hours: f64, prefix: &Path, allow_newer: bool) -> Result<(), 
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
         .as_secs() as i64;
+    let mut statuses: Vec<(String, String)> = Vec::new();
     for (package, name, pinned) in [
         ("@anthropic-ai/claude-code", "claude", CLAUDE_PINNED_VERSION),
         ("cline", "cline", CLINE_PINNED_VERSION),
     ] {
-        let result: Result<(), String> = (|| {
+        let toggle = HARNESS_TOGGLES.iter().find(|(h, _)| *h == name).map(|(_, v)| *v).unwrap_or("");
+        if !harness_enabled(home, toggle) {
+            println!("{name} autoupdate disabled by {toggle}=0");
+            statuses.push((name.into(), "disabled".into()));
+            continue;
+        }
+        let result: Result<String, String> = (|| {
             let command = home.join(".local/bin").join(name);
             if name == "claude" && require_executable(&command).is_err() {
                 println!("claude missing; skipping Claude Code");
-                return Ok(());
+                return Ok("missing".into());
             }
             let current = installed(&command, home)?;
             let version = if allow_newer {
@@ -307,12 +399,31 @@ fn run(home: &Path, hours: f64, prefix: &Path, allow_newer: bool) -> Result<(), 
                     )?;
                     crate::vendors::link(&command, &prefix.join("bin/cline"))?;
                 }
+                return Ok("updated".into());
             }
-            Ok(())
+            Ok("current".into())
         })();
-        if let Err(error) = result {
-            eprintln!("{name} update skipped: {error}");
+        statuses.push((name.into(), match result {
+            Ok(status) => status,
+            Err(error) => {
+                eprintln!("{name} update skipped: {error}");
+                "failed".into()
+            }
+        }));
+    }
+    for (name, toggle) in &HARNESS_TOGGLES[2..] {
+        if !harness_enabled(home, toggle) {
+            println!("{name} autoupdate disabled by {toggle}=0");
+            statuses.push(((*name).into(), "disabled".into()));
+            continue;
         }
+        statuses.push(((*name).into(), self_update(home, name).unwrap_or_else(|error| {
+            eprintln!("{name} update skipped: {error}");
+            "failed".into()
+        })));
+    }
+    if let Err(error) = write_status(home, &statuses) {
+        eprintln!("status write skipped: {error}");
     }
     eprintln!("None");
     Ok(())
@@ -424,9 +535,13 @@ fn install_timer(
     write_generated(
         config,
         &format!(
-            "CCS_AUTOUPDATE_DELAY_HOURS={hours}\nCLINE_NPM_PREFIX={}\n{ALLOW_NEWER_ENV}={}\n",
+            "CCS_AUTOUPDATE_DELAY_HOURS={hours}\nCLINE_NPM_PREFIX={}\n{ALLOW_NEWER_ENV}={}\n{}",
             prefix.display(),
-            if allow_newer { "1" } else { "0" }
+            if allow_newer { "1" } else { "0" },
+            HARNESS_TOGGLES
+                .iter()
+                .map(|(_, v)| format!("{v}={}\n", if harness_enabled(home, v) { "1" } else { "0" }))
+                .collect::<String>()
         ),
         0o600,
     )?;
@@ -435,8 +550,8 @@ fn install_timer(
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
         .replace('%', "%%");
-    write_generated(&systemd.join("agent-autoupdate.service"), &format!("[Unit]\nDescription=Delayed auto-update for Claude Code and Cline\nAfter=default.target\n[Service]\nType=oneshot\nExecStart=\"{escaped}\" run\n"), 0o644)?;
-    write_generated(&systemd.join("agent-autoupdate.timer"), "[Unit]\nDescription=Delayed Claude/Cline updates\n[Timer]\nOnStartupSec=2min\nOnUnitActiveSec=1d\nPersistent=true\n[Install]\nWantedBy=timers.target\n", 0o644)?;
+    write_generated(&systemd.join("agent-autoupdate.service"), &format!("[Unit]\nDescription=Delayed auto-update for Claude Code, Cline, Antigravity, opencode and Vibe\nAfter=default.target\n[Service]\nType=oneshot\nExecStart=\"{escaped}\" run\n"), 0o644)?;
+    write_generated(&systemd.join("agent-autoupdate.timer"), "[Unit]\nDescription=Agent harness updates on boot and daily\n[Timer]\nOnStartupSec=2min\nOnUnitActiveSec=1d\nPersistent=true\n[Install]\nWantedBy=timers.target\n", 0o644)?;
     for name in ["agent-autoupdate.sh", "npm_atomic_install.sh"] {
         let legacy = engine.with_file_name(name);
         if legacy.is_file() {
@@ -547,6 +662,24 @@ mod tests {
         assert_eq!(CLAUDE_PINNED_VERSION, "2.1.333");
         assert_eq!(CLINE_PINNED_VERSION, "3.0.76");
         assert_eq!(ALLOW_NEWER_ENV, "CCS_AUTOUPDATE_ALLOW_NEWER");
-        println!("None");
+    }
+
+    /// Verify per-harness toggles default on and honor an explicit 0 in the saved env file.
+    /// Parameters: none.
+    /// Returns: None; panics on mismatch.
+    #[test]
+    fn harness_toggles_default_on_and_disable_with_zero() {
+        eprintln!("parameters=none");
+        let home = std::env::temp_dir().join(format!("ccs-toggle-{}", std::process::id()));
+        let config = home.join(".config/linux_codex_claude_code_setup");
+        fs::create_dir_all(&config).unwrap();
+        fs::write(config.join("autoupdate.env"), "CCS_AUTOUPDATE_TEST_ONLY_VIBE=0\n").unwrap();
+        assert!(!harness_enabled(&home, "CCS_AUTOUPDATE_TEST_ONLY_VIBE"));
+        assert!(harness_enabled(&home, "CCS_AUTOUPDATE_TEST_ONLY_OPENCODE"));
+        write_status(&home, &[("vibe".into(), "disabled".into())]).unwrap();
+        let status = fs::read_to_string(home.join(".local/state/linux_codex_claude_code_setup/autoupdate-status.env")).unwrap();
+        assert!(status.contains("CCS_AUTOUPDATE_STATUS_VIBE=disabled"));
+        fs::remove_dir_all(home).unwrap();
+        eprintln!("None");
     }
 }

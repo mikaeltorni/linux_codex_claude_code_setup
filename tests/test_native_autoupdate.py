@@ -171,9 +171,21 @@ def test_notices_report_existing_settings(tmp_path):
     )
     saved = tmp_path / ".config/linux_codex_claude_code_setup/autoupdate.env"
     saved.parent.mkdir(parents=True)
-    saved.write_text("CCS_AUTOUPDATE_DELAY_HOURS=36\n")
+    saved.write_text(
+        "CCS_AUTOUPDATE_DELAY_HOURS=36\n"
+        "CCS_AUTOUPDATE_CLAUDE=1\n"
+        "CCS_AUTOUPDATE_CLINE=0\n"
+        "CCS_AUTOUPDATE_ANTIGRAVITY=0\n"
+        "CCS_AUTOUPDATE_OPENCODE=1\n"
+        "CCS_AUTOUPDATE_VIBE=0\n"
+    )
     command = [str(ROOT / "target/release/agent-autoupdate"), "notices", "--home", str(tmp_path)]
-    env = {"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(tmp_path), "CCS_AUTOUPDATE_ALLOW_NEWER": "1"}
+    env = {
+        "PATH": f"{fake}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "CCS_AUTOUPDATE_ALLOW_NEWER": "1",
+        "CCS_AUTOUPDATE_VIBE": "1",
+    }
     result = subprocess.run(command, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     notices = [line for line in result.stderr.splitlines() if line.startswith("Notice:")]
@@ -183,6 +195,12 @@ def test_notices_report_existing_settings(tmp_path):
         f"{prefix} the systemd user environment (72) - the installer will keep it",
         f"{prefix} {saved} (36) - the installer will overwrite it",
         "Notice: CCS_AUTOUPDATE_ALLOW_NEWER already exists in the current environment (1) - the installer will keep it",
+        f"Notice: CCS_AUTOUPDATE_CLAUDE already exists in {saved} (1) - the installer will overwrite it",
+        f"Notice: CCS_AUTOUPDATE_CLINE already exists in {saved} (0) - the installer will overwrite it",
+        f"Notice: CCS_AUTOUPDATE_ANTIGRAVITY already exists in {saved} (0) - the installer will overwrite it",
+        f"Notice: CCS_AUTOUPDATE_OPENCODE already exists in {saved} (1) - the installer will overwrite it",
+        "Notice: CCS_AUTOUPDATE_VIBE already exists in the current environment (1) - the installer will keep it",
+        f"Notice: CCS_AUTOUPDATE_VIBE already exists in {saved} (0) - the installer will overwrite it",
     ]
     assert not marker.exists()
     print(None)
