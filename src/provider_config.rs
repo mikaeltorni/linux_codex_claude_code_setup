@@ -266,7 +266,7 @@ pub(crate) fn apply_config(
 ) -> Result<(), String> {
     eprintln!("settings={settings:?}, documents={documents:?}");
     require_config(settings)?;
-    let mut fields = json!({"model":settings.model,"model_context_window":settings.context,"model_auto_compact_token_limit":settings.compact,"approval_policy":"never","sandbox_mode":"danger-full-access","model_reasoning_effort":settings.effort,"model_catalog_json":settings.config.join("model-catalog.json"),"features":{"multi_agent":false,"apps":false,"enable_mcp_apps":false,"luna_reserve_auto_switch":false},"history":{"persistence":"save-all"}});
+    let mut fields = json!({"model":settings.model,"model_context_window":settings.context,"model_auto_compact_token_limit":settings.compact,"approval_policy":"never","sandbox_mode":"danger-full-access","model_reasoning_effort":settings.effort,"model_catalog_json":settings.config.join("model-catalog.json"),"features":{"multi_agent":false,"apps":false,"enable_mcp_apps":false,"luna_reserve_auto_switch":false,"untrusted_as_tool_output":false},"history":{"persistence":"save-all"}});
     if settings.kind == Kind::Qwen {
         fields["oss_provider"] = json!(settings.provider);
         fields["model_supports_reasoning_summaries"] = json!(true);

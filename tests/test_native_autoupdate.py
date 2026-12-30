@@ -152,3 +152,55 @@ def test_native_update_rejections_preserve_target_state(tmp_path):
         assert result.returncode != 0, (tokens, result.stderr)
         assert list(home.rglob("*")) == before
     print(None)
+
+
+def test_notices_report_existing_settings(tmp_path):
+    """Name each place that already sets an updater variable, without evaluating it.
+
+    Parameters: tmp_path - isolated home and fake systemctl directory.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "systemctl").write_text("#!/bin/sh\necho CCS_AUTOUPDATE_DELAY_HOURS=72\n")
+    (fake / "systemctl").chmod(0o755)
+    marker = tmp_path / "evaluated"
+    (tmp_path / ".bashrc").write_text(
+        f"# CCS_AUTOUPDATE_DELAY_HOURS=1\n  export CCS_AUTOUPDATE_DELAY_HOURS='48' \nX=$(touch {marker})\n"
+    )
+    saved = tmp_path / ".config/linux_codex_claude_code_setup/autoupdate.env"
+    saved.parent.mkdir(parents=True)
+    saved.write_text(
+        "CCS_AUTOUPDATE_DELAY_HOURS=36\n"
+        "CCS_AUTOUPDATE_CLAUDE=1\n"
+        "CCS_AUTOUPDATE_CLINE=0\n"
+        "CCS_AUTOUPDATE_ANTIGRAVITY=0\n"
+        "CCS_AUTOUPDATE_OPENCODE=1\n"
+        "CCS_AUTOUPDATE_VIBE=0\n"
+    )
+    command = [str(ROOT / "target/release/agent-autoupdate"), "notices", "--home", str(tmp_path)]
+    env = {
+        "PATH": f"{fake}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "CCS_AUTOUPDATE_ALLOW_NEWER": "1",
+        "CCS_AUTOUPDATE_VIBE": "1",
+    }
+    result = subprocess.run(command, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    notices = [line for line in result.stderr.splitlines() if line.startswith("Notice:")]
+    prefix = "Notice: CCS_AUTOUPDATE_DELAY_HOURS already exists in"
+    assert notices == [
+        f"{prefix} {tmp_path}/.bashrc (48) - the installer will keep it",
+        f"{prefix} the systemd user environment (72) - the installer will keep it",
+        f"{prefix} {saved} (36) - the installer will overwrite it",
+        "Notice: CCS_AUTOUPDATE_ALLOW_NEWER already exists in the current environment (1) - the installer will keep it",
+        f"Notice: CCS_AUTOUPDATE_CLAUDE already exists in {saved} (1) - the installer will overwrite it",
+        f"Notice: CCS_AUTOUPDATE_CLINE already exists in {saved} (0) - the installer will overwrite it",
+        f"Notice: CCS_AUTOUPDATE_ANTIGRAVITY already exists in {saved} (0) - the installer will overwrite it",
+        f"Notice: CCS_AUTOUPDATE_OPENCODE already exists in {saved} (1) - the installer will overwrite it",
+        "Notice: CCS_AUTOUPDATE_VIBE already exists in the current environment (1) - the installer will keep it",
+        f"Notice: CCS_AUTOUPDATE_VIBE already exists in {saved} (0) - the installer will overwrite it",
+    ]
+    assert not marker.exists()
+    print(None)

@@ -2,19 +2,23 @@
 
 This repository is part of [Mt_stack](https://github.com/mikaeltorni/mt_stack), a collection of independent Linux setup projects.
 
+Cline (`cline_cli`) requires Node.js 22 and npm. The Mt_stack workstation profile reuses an existing installation or installs the `nodejs` component from [linux_installations_setup](https://github.com/mikaeltorni/linux_installations_setup) first. For standalone setup on a clean machine, install that component before selecting Cline.
+
 Skill and plugin components fetch the [Programming Prompts source](https://github.com/mikaeltorni/programming_prompts) when needed and reuse an existing checkout. The default Codex source build uses the [Codex fork](https://github.com/mikaeltorni/codex) and clones it if missing. The npm source is also available.
 
 Linux Codex and Claude Code Setup is a Linux CLI installer for developers who need isolated accounts, selectable Codex sources, and programming-prompts plugins.
 
 It installs and configures vendor CLIs on Linux, with optional Cline, Grok, opencode, and Mistral Vibe components. This repository is part of `installation_scripts`, which provides the wider setup framework.
 
-[![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_codex_claude_code_setup)](https://github.com/mikaeltorni/linux_codex_claude_code_setup/commits/main)
+[![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_codex_claude_code_setup)](https://github.com/mikaeltorni/linux_codex_claude_code_setup/commits/master)
 [![Commit activity](https://img.shields.io/github/commit-activity/m/mikaeltorni/linux_codex_claude_code_setup)](https://github.com/mikaeltorni/linux_codex_claude_code_setup/graphs/commit-activity)
 [![Issues](https://img.shields.io/github/issues/mikaeltorni/linux_codex_claude_code_setup)](https://github.com/mikaeltorni/linux_codex_claude_code_setup/issues)
 
 [Features](#linux-cli-installer-features) · [Installation](#linux-codex-and-claude-code-installation) · [Quick start](#quick-start-for-codex-and-claude-code) · [Configuration](#linux-codex-and-claude-code-configuration) · [FAQ](#linux-codex-and-claude-code-installation-faq) · [Usage](#linux-cli-usage-and-examples) · [Contributing](#contributing-to-the-linux-cli-installer) · [License](#mit-license-for-the-linux-cli-installer)
 
 ![Diagram showing Linux CLI setup flow from selecting Codex and Claude Code components through user-local installation, account and plugin configuration, and launching the selected CLIs.](docs/linux-cli-setup-flow.svg)
+
+See the [installer architecture](docs/architecture.md) for a Mermaid diagram of the install paths, native tools, and project ownership boundaries.
 
 [Programming Prompts](https://github.com/mikaeltorni/programming_prompts) owns the skills and plugin content. The [public Codex fork](https://github.com/mikaeltorni/codex) provides the optional native source build.
 
@@ -26,13 +30,15 @@ It installs and configures vendor CLIs on Linux, with optional Cline, Grok, open
 - Register selected `programming_prompts` plugins and per-skill defaults for Claude Code and Codex.
 - Use native Rust management commands for marketplaces, model catalogs, account instances, and history sync.
 
-The installed management commands, account launchers, provider launchers, and delayed updater are Rust binaries. Shell files retain Rust bootstrapping and the shared installer/authentication bridges; legacy Python implementations remain under `tests/reference` as parity oracles.
+The installed management commands, account launchers, provider launchers, and delayed updater are Rust binaries. Shell files retain Rust bootstrapping and the shared installer/authentication bridges.
 
 ## Linux Codex and Claude Code installation
 
 Run the barebones installer from a Linux user account with network access. It builds the native management tools and installs selected commands under the user's home; the npm Codex source also requires Node.js and npm.
 
 ```bash
+git clone https://github.com/mikaeltorni/linux_codex_claude_code_setup.git
+cd linux_codex_claude_code_setup
 bash install.sh --barebones --select codex_cli,claude_code
 ```
 
@@ -60,6 +66,11 @@ See [OpenAI's Codex CLI guide](https://learn.chatgpt.com/docs/codex/cli) and [An
 
 ## Environment variables
 
+Set `MT_STACK_VERBOSE=1` to show native prompt catalog diagnostics on stderr
+during `bash install.sh --list-components`. By default, only errors appear there.
+If an older local helper still prints traces, rebuild it with
+`cargo build --locked --release --bin plugin-defaults`.
+
 This repository owns the `CCS_*` environment namespace. The installer passes
 `CCS_AUTOUPDATE_*` into the native autoupdater, which persists them into
 `~/.config/linux_codex_claude_code_setup/autoupdate.env`; before writing, the
@@ -85,8 +96,8 @@ their respective products and are not renamed here.
 | `CCS_SETUP_SOURCE_DIR` | Source-distribution directory used when the binaries run outside the checkout | `~/projects/linux_codex_claude_code_setup` | read `src/provider_config.rs`, `src/prompt_config.rs`, `src/bin/setup-prompts.rs`; set by `lib/setup_generators.sh`, `lib/plugin_installation.sh` |
 | `CCS_PROMPT_DEFAULTS_FILE` | `default.json` path for `setup-prompts install-defaults` | `$SCRIPT_DIR/default.json` | read `lib/plugin_installation.sh` |
 | `CCS_VM_TEST_HOME` | Retained evidence directory for a VM verification run | `tmp/vm-verification-<timestamp>-<pid>` under the repo | read `scripts/verify_vm.sh` |
-| `ACC_SESSION_RUN`, `ACC_RAW_LAUNCH` | ACC session markers that suppress wrapper re-dispatch (owned by linux_agent_command_center) | unset | read `src/providers.rs`, `src/prompt_config.rs`, `lib/codex_wrapper.sh` |
-| `ACC_LABEL`, `ACC_RUN_ID`, `ACC_LMSTUDIO_MODEL`, `ACC_SKIP_TRACKER`, `ACC_PROJECT_PATH`, `ACC_PROJECT_NAME`, `ACC_INSTANCE`, `ACC_DISPLAY`, `ACC_QUEUE_ID` | ACC tracker launch context exported by the Codex wrapper (owned by linux_agent_command_center) | various | exported in `lib/codex_wrapper.sh` |
+| `ACC_SESSION_RUN`, `ACC_RAW_LAUNCH` | ACC session markers that suppress wrapper re-dispatch (owned by linux_agent_command_center) | unset | read `src/providers.rs`, `src/prompt_config.rs` |
+| `ACC_LABEL`, `ACC_RUN_ID`, `ACC_LMSTUDIO_MODEL`, `ACC_SKIP_TRACKER`, `ACC_PROJECT_PATH`, `ACC_PROJECT_NAME`, `ACC_INSTANCE`, `ACC_DISPLAY`, `ACC_QUEUE_ID` | ACC tracker launch context exported by the Codex wrapper (owned by linux_agent_command_center) | various | exported by the wrapper that Agent Command Center installs |
 
 ## Linux CLI usage and examples
 
@@ -179,8 +190,8 @@ delayed Claude/Cline updater does not update either Codex source; rerun the
 selected Codex install command for updates. Fork synchronization and the Reserve
 opt-out postflight apply to the fork source.
 
-For a vendor-only installation outside this repository's managed prefix,
-OpenAI's command is `npm install -g @openai/codex@latest`. Use the managed
+To install the latest release outside the managed prefix and version pin,
+run `npm install -g @openai/codex@latest`. Use the managed
 commands above to integrate standalone accounts and the saved hook preference.
 
 New shells receive the user command directory automatically. Refresh an
@@ -216,10 +227,10 @@ invokes the generator with managed paths.
 `generate-model-catalog` writes `model-catalog.json` for a plain Codex home.
 The model argument may end in `@variant`; that suffix is not part of the slug.
 `QWEN_CODEX_CONTEXT_WINDOW` sets the context size, and a non-numeric value uses
-40960. The qwen and OpenRouter CLI installers share its native catalog builder.
+131072. The qwen and OpenRouter CLI installers share its native catalog builder.
 
 ```bash
-generate-model-catalog ~/.codex-qwen qwen3.8-27b
+generate-model-catalog ~/.codex-qwen qwen4-35b-a3b
 QWEN_CODEX_CONTEXT_WINDOW=131072 generate-model-catalog ~/.codex-openrouter stealth/ox-alpha
 ```
 
@@ -265,11 +276,14 @@ and everything else is optional:
   command inherited from another home is never reused. Cline is installed into
   an isolated user-owned npm prefix and linked as `~/.local/bin/cline`, matching
   its official `npm install -g cline` package without requiring sudo.
-  By default, `codex_cli` builds the checked-out `main` branch of the user's
-  `~/projects/codex` fork and installs its binary under a user-owned prefix.
+  `codex_cli` builds the committed local `main` ref of the user's
+  `~/projects/codex` fork and installs its CLI and code-mode host under a
+  user-owned prefix. It builds a temporary snapshot, so other checked-out
+  branches and uncommitted work remain untouched.
   The installer clones a missing fork but never fetches, pulls, or merges an
   existing checkout. When `main` changes, the next install rebuilds it with
-  visible Cargo progress and records the source revision.
+  visible Cargo progress and records the source revision. The host build uses
+  the fork's checksum-verified V8 artifacts.
   Run `bash scripts/sync_codex_fork.sh` to check and deploy that revision to
   all four installed Codex instances without reinstalling other CLIs.
   Select the official npm source with `CODEX_INSTALL_SOURCE=npm`, or the
@@ -312,11 +326,15 @@ and everything else is optional:
   `OPENCODE_CONFIG_HOME`.
 - `agent_autoupdate` — a systemd **user** timer that, at user-manager startup
   (the first user session after a system reboot) and once a day, updates every
-  installed Claude Code and Cline runtime to the newest stable release that
-  has been published for at least 24 hours. Codex stays on its separately
+  installed Claude Code and Cline runtime (pinned by default, or newest stable
+  release published for at least 24 hours with `CCS_AUTOUPDATE_ALLOW_NEWER=1`)
+  as well as Antigravity (`agy update`), opencode (`opencode upgrade`), and
+  Mistral Vibe (`uv tool upgrade mistral-vibe`). Codex stays on its separately
   selected fork or npm installation. Tune the delay via
-  `CCS_AUTOUPDATE_DELAY_HOURS` in
-  `~/.config/linux_codex_claude_code_setup/autoupdate.env`.
+  `CCS_AUTOUPDATE_DELAY_HOURS`, disable individual harnesses via
+  `CCS_AUTOUPDATE_{CLAUDE,CLINE,ANTIGRAVITY,OPENCODE,VIBE}=0` in
+  `~/.config/linux_codex_claude_code_setup/autoupdate.env`, and inspect last-run
+  results in `~/.local/state/linux_codex_claude_code_setup/autoupdate-status.env`.
 - `codex_history_sync` — installs `codexsync`, a non-destructive union merge of
   Codex chat history across every provider home (`~/.codex`, `~/.codex-qwen`,
   `~/.codex-openrouter`, `~/.codex-nvidia`). Each provider keeps its own session
@@ -332,7 +350,7 @@ and everything else is optional:
   `cx1`/`codex1`, `cx2`/`codex2`, and numbered Claude aliases without ACC.
   Fresh component installs choose three Codex accounts and one Claude account;
   use the configure action or explicit counts to change them.
-- `codex_hook_trust` — enabled by default. Adds the saved hook-review bypass at
+- `codex_hook_trust` — off by default. Enables the hook-review bypass at
   the common Codex launch point. Uninstalling this component restores review.
 - `plugin-*`, `skill-*`, and `dispatch-skill-*` — separate **Plugins** and **Skills** menu sections,
   with one independently selectable component per `programming_prompts` entry.
@@ -390,8 +408,7 @@ bash -n install.sh lib/*.sh installer/components.sh
 
 Run `bash scripts/verify_release.sh` for the full gate: strict Clippy, Rust
 tests, a locked release build, and pytest. Python 3.11+ and pytest are development
-requirements; the retained Python reference implementations use the standard
-library. The upstream Codex code-mode build can also require Python as a build
+requirements. The upstream Codex code-mode build can also require Python as a build
 tool. The npm package-context tests also require Node.js.
 
 Run this gate from a standalone checkout for core release checks. Integration checks that read an optional sibling checkout run when that checkout is present.
@@ -435,17 +452,23 @@ This notice is intended to clarify the nature of the project and does not impose
 
 For the fork source, the installer postflight sets `[features] luna_reserve_auto_switch = false` in
 `~/.codex/config.toml`, every existing `~/.codex-*` home, and each separate
-`*.config.toml` profile. It uses the native Codex TOML editor on private copies
-and preserves unrelated settings/comments. Repeated installs keep the opt-out.
+`*.config.toml` profile. For both fork and official npm Codex installs, it also sets
+`[agents] max_concurrent_threads_per_session = 64` (raising Codex's default 3-subagent cap
+to 64 concurrent subagents) in every home and profile where `[features] multi_agent` is not
+`false` and no explicit concurrency limit (`agents.max_concurrent_threads_per_session`,
+`agents.max_threads`, or `features.multi_agent_v2.max_concurrent_threads_per_session`) is
+already configured. It uses the native Codex TOML editor on private copies and preserves
+unrelated settings, comments, and explicit user limits. Repeated installs keep both settings.
 The selected local fork must contain the Reserve opt-out feature; restart or
-resume existing CLI sessions after rebuilding that runtime.
+resume existing CLI sessions after updating configuration or rebuilding the runtime.
 
 Use `bash install.sh --select codex_cli` to install the native runtime and apply
 the policy. Its standalone configuration entrypoint is
-`codex-reserve-policy --home /path/to/home --codex /path/to/native/codex`.
-It accepts those two required path options and `--help`. The regression runner
-is `python3 -m unittest discover -s tests -p test_codex_reserve_policy.py -v`;
-see [coverage](tests/reserve_policy_coverage.md) for isolated native-RPC checks.
+`codex-reserve-policy --home /path/to/home --codex /path/to/native/codex [--no-reserve]`.
+It accepts those two required path options, `--no-reserve` (used for official npm Codex to
+skip the fork-only Reserve flag while still setting subagent concurrency), and `--help`. The
+regression runner is `python3 -m unittest discover -s tests -p test_rust_reserve_policy.py -v`;
+see [coverage](tests/rust_reserve_policy_coverage.md) for isolated native-RPC checks.
 
 ### Selecting a branch in the local Codex fork
 
@@ -535,8 +558,7 @@ installation. Future Bash/login shells receive the PATH entry automatically.
 
 ### Configuring the Codex hook trust preference
 
-Hook-trust skipping is enabled in the committed defaults and can be controlled
-independently of account counts:
+Codex asks for hook review by default. You can opt out independently of account counts.
 
 ```bash
 bash install.sh --barebones --skip-hook-trust-confirmation
@@ -553,7 +575,7 @@ component explicitly enables skipping; its uninstall restores review. The
 choice is stored in
 `~/.config/linux_codex_claude_code_setup/preferences.json`.
 
-The native launcher adds Codex's documented
+When skipping is enabled, the native launcher adds Codex's documented
 [`--dangerously-bypass-hook-trust`](https://learn.chatgpt.com/docs/hooks)
 flag, which runs enabled hooks without their individual trust review. It acts
 at the common raw entrypoint, covering standalone aliases and existing ACC
@@ -578,7 +600,7 @@ setup-json marketplace-root NAME < cli-state.json
 setup-json contains {ARRAY_FIELD|-} KEY VALUE < cli-state.json
 setup-json claude-marketplace FILE NAME DIRECTORY
 setup-json --help
-codex-reserve-policy --home HOME --codex NATIVE_CODEX
+codex-reserve-policy --home HOME --codex NATIVE_CODEX [--no-reserve]
 codex-reserve-policy --help
 ```
 
@@ -803,8 +825,10 @@ chain. Regenerate support from its owner rather than editing copies. Bash and
 Python 3 are needed for this library; project build/runtime requirements above
 still apply.
 
-Native setup helpers build in the accepted installation preflight. Discovery
-uses an existing helper or checksum-bound committed prompt metadata; after
+Native setup helpers must build successfully before the installer applies any
+selected component. If the build fails, the installer reports the failure and
+stops even when older helper binaries are available. Discovery uses an existing
+helper or checksum-bound committed prompt metadata. After
 editing `default.json` in an unbuilt checkout, run `cargo build --locked --release`
 before discovery. The separate `--barebones` native bootstrap and its provider,
 instance and home options remain documented above.

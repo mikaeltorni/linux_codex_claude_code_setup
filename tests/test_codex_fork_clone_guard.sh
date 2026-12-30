@@ -29,7 +29,7 @@ run_as_target() {
     "git -C "*" rev-parse HEAD"*)
       printf 'cafe1234\n'
       ;;
-    "git -C "*" rev-parse --verify HEAD"*)
+    "git -C "*" rev-parse --verify HEAD"*|"git -C "*" rev-parse --verify refs/heads/main"*)
       printf 'cafe1234\n'
       ;;
     "git -C "*" symbolic-ref "*)

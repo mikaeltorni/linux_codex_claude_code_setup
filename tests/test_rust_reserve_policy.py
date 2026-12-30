@@ -75,7 +75,9 @@ class RustReservePolicyTests(unittest.TestCase):
         first = self.invoke()
         self.assertEqual(first.returncode, 0, first.stderr)
         path = self.home / ".codex/config.toml"
-        self.assertIs(tomllib.loads(path.read_text())["features"]["luna_reserve_auto_switch"], False)
+        parsed = tomllib.loads(path.read_text())
+        self.assertIs(parsed["features"]["luna_reserve_auto_switch"], False)
+        self.assertEqual(parsed["agents"]["max_concurrent_threads_per_session"], 64)
         before = path.read_bytes()
         second = self.invoke()
         self.assertEqual(second.returncode, 0, second.stderr)
@@ -87,24 +89,74 @@ class RustReservePolicyTests(unittest.TestCase):
         print(None)
 
     def test_native_all_homes_profiles_symlink_and_comments(self):
-        """Preserve settings, modes and symlink targets across discovered homes.
+        """Preserve settings, explicit limits, provider opt-outs, modes and symlink targets.
 
         Parameters: self - the test instance.
         Returns: None.
         """
         print(f"self={object.__repr__(self)}")
-        paths = [self.seed(name, filename) for name in [".codex", ".codex-account-2", ".codex-openrouter", ".codex-qwen"] for filename in ["config.toml", "work.config.toml"]]
+        paths = [self.seed(name, filename) for name in [".codex", ".codex-account-2"] for filename in ["config.toml", "work.config.toml"]]
         linked = self.seed("linked")
         (self.home / ".codex-api").symlink_to(linked.parent, target_is_directory=True)
         (self.home / ".codex-notes").write_text("unrelated")
+        provider = self.home / ".codex-qwen/config.toml"
+        provider.parent.mkdir(parents=True, exist_ok=True)
+        provider.write_text('# provider\n[features]\nmulti_agent = false\nluna_reserve_auto_switch = true\n')
+        provider.chmod(0o640)
+        custom = self.home / ".codex-account-3/config.toml"
+        custom.parent.mkdir(parents=True, exist_ok=True)
+        custom.write_text('model = "gpt-6.3-astra"\n[agents]\nmax_concurrent_threads_per_session = 128\n')
+        legacy = self.home / ".codex-account-4/config.toml"
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text('[agents]\nmax_threads = 16\n')
+        v2_custom = self.home / ".codex-account-5/config.toml"
+        v2_custom.parent.mkdir(parents=True, exist_ok=True)
+        v2_custom.write_text('[features.multi_agent_v2]\nmax_concurrent_threads_per_session = 20\n')
         result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stderr)
         for path in [*paths, linked]:
-            self.assertEqual(tomllib.loads(path.read_text()), {"model": "gpt-6.1-sol", "approval_policy": "never", "features": {"web_search": True, "luna_reserve_auto_switch": False}})
+            self.assertEqual(
+                tomllib.loads(path.read_text()),
+                {
+                    "model": "gpt-6.1-sol",
+                    "approval_policy": "never",
+                    "features": {"web_search": True, "luna_reserve_auto_switch": False},
+                    "agents": {"max_concurrent_threads_per_session": 64},
+                },
+            )
             self.assertIn("# retained comment", path.read_text())
             self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(
+            tomllib.loads(provider.read_text()),
+            {"features": {"multi_agent": False, "luna_reserve_auto_switch": False}},
+        )
+        self.assertEqual(tomllib.loads(custom.read_text())["agents"]["max_concurrent_threads_per_session"], 128)
+        self.assertEqual(tomllib.loads(legacy.read_text())["agents"]["max_threads"], 16)
+        self.assertNotIn("max_concurrent_threads_per_session", tomllib.loads(legacy.read_text())["agents"])
+        self.assertEqual(
+            tomllib.loads(v2_custom.read_text())["features"]["multi_agent_v2"]["max_concurrent_threads_per_session"],
+            20,
+        )
+        self.assertNotIn("agents", tomllib.loads(v2_custom.read_text()))
         self.assertTrue((self.home / ".codex-api").is_symlink())
         self.assertEqual((self.home / ".codex-notes").read_text(), "unrelated")
+        print(None)
+
+    def test_no_reserve_configures_concurrency_without_fork_flag(self):
+        """Allow official npm Codex installations to raise subagent concurrency without fork flags.
+
+        Parameters: self - the test instance.
+        Returns: None.
+        """
+        print(f"self={object.__repr__(self)}")
+        path = self.home / ".codex/config.toml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('model = "gpt-6.3-astra"\n')
+        result = self.invoke(["--home", str(self.home), "--codex", str(NATIVE), "--no-reserve"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        parsed = tomllib.loads(path.read_text())
+        self.assertEqual(parsed["agents"]["max_concurrent_threads_per_session"], 64)
+        self.assertNotIn("features", parsed)
         print(None)
 
     def test_bad_arguments_and_invalid_batch_preserve_populated_files(self):
@@ -159,7 +211,7 @@ class RustReservePolicyTests(unittest.TestCase):
         """
         print(f"self={object.__repr__(self)}")
         path = self.seed()
-        body = 'read -r request\nprintf \'{"id":1,"result":{}}\\n\'\nread -r request\nprintf \'[features]\\nluna_reserve_auto_switch = false\\n\' > "$CODEX_HOME/config.toml"\nprintf \'# concurrent user edit\\n\' > "$POLICY_ORIGINAL"\nprintf \'{"id":2,"result":{}}\\n\'\n'
+        body = 'while read -r request; do id=$(printf "%s" "$request" | sed -n \'s/.*"id":\\([0-9]*\\).*/\\1/p\'); if [ "$id" != "1" ]; then printf \'[features]\\nluna_reserve_auto_switch = false\\n[agents]\\nmax_concurrent_threads_per_session = 64\\n\' > "$CODEX_HOME/config.toml"; printf \'# concurrent user edit\\n\' > "$POLICY_ORIGINAL"; fi; printf \'{"id":%s,"result":{}}\\n\' "$id"; done\n'
         result = self.invoke(codex=self.fake(body), environment={"POLICY_ORIGINAL": str(path)})
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("changed concurrently", result.stderr)
@@ -168,7 +220,7 @@ class RustReservePolicyTests(unittest.TestCase):
         print(None)
 
     def test_installer_postflight_uses_rust(self):
-        """Apply the real shell postflight to an isolated native prefix.
+        """Apply the real shell postflight to isolated fork and npm native prefixes.
 
         Parameters: self - the test instance.
         Returns: None.
@@ -181,8 +233,19 @@ class RustReservePolicyTests(unittest.TestCase):
         script = 'run_as_target() { "$@"; }; source "$SCRIPT_DIR/lib/plugin_installation.sh"; source "$SCRIPT_DIR/lib/codex_reserve_policy.sh"; configure_codex_reserve_switch'
         result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=env, timeout=90)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIs(tomllib.loads((self.home / ".codex/config.toml").read_text())["features"]["luna_reserve_auto_switch"], False)
+        fork_cfg = tomllib.loads((self.home / ".codex/config.toml").read_text())
+        self.assertIs(fork_cfg["features"]["luna_reserve_auto_switch"], False)
+        self.assertEqual(fork_cfg["agents"]["max_concurrent_threads_per_session"], 64)
+        npm_home = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: subprocess.run(["rm", "-rf", str(npm_home)], check=False))
+        npm_env = dict(env, TARGET_HOME=str(npm_home), CODEX_INSTALL_SOURCE="npm")
+        npm_result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=npm_env, timeout=90)
+        self.assertEqual(npm_result.returncode, 0, npm_result.stderr)
+        npm_cfg = tomllib.loads((npm_home / ".codex/config.toml").read_text())
+        self.assertEqual(npm_cfg["agents"]["max_concurrent_threads_per_session"], 64)
+        self.assertNotIn("features", npm_cfg)
         self.assertNotIn("codex_reserve_policy.py", (ROOT / "lib/codex_reserve_policy.sh").read_text())
+        self.assertIn('ISC_POSTFLIGHT="configure_codex_reserve_switch"', (ROOT / "installer/components.sh").read_text())
         print(None)
 
     def test_help_equals_paths_and_missing_executable(self):

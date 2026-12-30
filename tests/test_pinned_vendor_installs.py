@@ -86,18 +86,11 @@ def test_pinned_version_constants_are_present() -> None:
     ):
         assert needle in vendors, needle
     assert '"update", "--alpha"' not in vendors
-    standalone = (ROOT / "src/standalone.rs").read_text(encoding="utf-8")
-    assert '"https://claude.ai/install.sh"' in standalone
-    assert '"2.1.333"' in standalone
-    assert CLAUDE_SCRIPT_SHA256 in standalone
-    assert "require_sha256" in standalone
-    cli = (ROOT / "lib/cli_installation.sh").read_text(encoding="utf-8")
-    assert "mktemp" in cli
-    assert 'https://claude.ai/install.sh -o "$claude_installer"' in cli
-    assert 'bash "$claude_installer" 2.1.333' in cli
-    assert f"CLAUDE_INSTALL_SCRIPT_SHA256={CLAUDE_SCRIPT_SHA256}" in cli
-    assert 'sha256sum "$claude_installer"' in cli
-    assert "sha256 mismatch" in cli
+    claude = (ROOT / "src/claude.rs").read_text(encoding="utf-8")
+    assert '"https://claude.ai/install.sh"' in claude
+    assert '"2.1.333"' in claude
+    assert CLAUDE_SCRIPT_SHA256 in claude
+    assert "require_sha256" in claude
     for relative in (
         "scripts/bootstrap_native.sh",
         "lib/setup_generators.sh",

@@ -1,4 +1,5 @@
-//! Disable Reserve switching using the native Codex TOML editor on private copies.
+//! Apply Codex installation policies (Reserve opt-out and subagent concurrency)
+//! using the native Codex TOML editor on private copies.
 
 use serde_json::{json, Value};
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
@@ -9,19 +10,28 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-pub const USAGE: &str = "usage: codex-reserve-policy --home HOME --codex CODEX";
+pub const USAGE: &str = "usage: codex-reserve-policy --home HOME --codex CODEX [--no-reserve]";
+pub const DEFAULT_SUBAGENT_CONCURRENCY_LIMIT: u64 = 64;
 
+#[derive(Debug)]
 pub enum ReserveCommand {
     Help,
-    Disable { home: PathBuf, codex: PathBuf },
+    Apply {
+        home: PathBuf,
+        codex: PathBuf,
+        disable_reserve: bool,
+    },
 }
 
-/// Parse both required path flags before performing filesystem operations.
+/// Parse required path flags and optional policy switches before filesystem operations.
 /// Parameters: args - raw command-line tokens.
-/// Returns: help or parsed home/native executable paths, or a usage error.
+/// Returns: help or parsed home/native executable paths and flags, or a usage error.
 pub fn parse_reserve_args(args: &[String]) -> Result<ReserveCommand, String> {
+    eprintln!("args_len={}", args.len());
     let mut home = None;
     let mut codex = None;
+    let mut disable_reserve = true;
+    let mut saw_no_reserve = false;
     let mut tokens = args.iter();
     while let Some(flag) = tokens.next() {
         let (name, inline) = match flag.split_once('=') {
@@ -29,9 +39,17 @@ pub fn parse_reserve_args(args: &[String]) -> Result<ReserveCommand, String> {
             None => (flag.as_str(), None),
         };
         let destination = match name {
-            "--help" | "-h" if inline.is_none() => return Ok(ReserveCommand::Help),
-            "--home" => &mut home,
-            "--codex" => &mut codex,
+            "--help" | "-h" if inline.is_none() => {
+                eprintln!("Help");
+                return Ok(ReserveCommand::Help);
+            }
+            "--no-reserve" if inline.is_none() && !saw_no_reserve => {
+                disable_reserve = false;
+                saw_no_reserve = true;
+                continue;
+            }
+            "--home" if home.is_none() => &mut home,
+            "--codex" if codex.is_none() => &mut codex,
             _ => return Err(USAGE.into()),
         };
         let value = match inline {
@@ -43,10 +61,13 @@ pub fn parse_reserve_args(args: &[String]) -> Result<ReserveCommand, String> {
         };
         *destination = Some(PathBuf::from(value.ok_or(USAGE)?));
     }
-    Ok(ReserveCommand::Disable {
+    let command = ReserveCommand::Apply {
         home: home.ok_or(USAGE)?,
         codex: codex.ok_or(USAGE)?,
-    })
+        disable_reserve,
+    };
+    eprintln!("{command:?}");
+    Ok(command)
 }
 
 /// Read bytes without treating permission or other I/O failures as an absent file.
@@ -253,12 +274,69 @@ fn resolve_configuration(path: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// Edit a private copy, verify the false flag and publish if the original is unchanged.
-/// Parameters: path - discovered home/profile config; codex - native executable.
+/// Determine whether the fork Reserve opt-out still needs to be written.
+/// Parameters: document - parsed TOML if the file exists; disable_reserve - whether Reserve opt-out is enabled.
+/// Returns: true when features.luna_reserve_auto_switch must be set to false.
+fn needs_reserve_opt_out(document: Option<&toml::Value>, disable_reserve: bool) -> bool {
+    eprintln!("has_document={}, disable_reserve={disable_reserve}", document.is_some());
+    let needed = disable_reserve
+        && document
+            .and_then(|value| value.get("features"))
+            .and_then(|value| value.get("luna_reserve_auto_switch"))
+            .and_then(toml::Value::as_bool)
+            != Some(false);
+    eprintln!("{needed}");
+    needed
+}
+
+/// Determine whether default subagent concurrency should be written for this configuration.
+/// Parameters: document - parsed TOML if the file exists.
+/// Returns: true when multi-agent is not disabled and no explicit thread limit is configured.
+fn needs_subagent_limit(document: Option<&toml::Value>) -> bool {
+    eprintln!("has_document={}", document.is_some());
+    let Some(value) = document else {
+        eprintln!("true");
+        return true;
+    };
+    let multi_agent_disabled = value
+        .get("features")
+        .and_then(|features| features.get("multi_agent"))
+        .and_then(toml::Value::as_bool)
+        == Some(false);
+    let has_agents_limit = value
+        .get("agents")
+        .and_then(toml::Value::as_table)
+        .is_some_and(|agents| {
+            agents.contains_key("max_concurrent_threads_per_session")
+                || agents.contains_key("max_threads")
+        });
+    let has_v2_limit = value
+        .get("features")
+        .and_then(|features| features.get("multi_agent_v2"))
+        .and_then(|v2| v2.get("max_concurrent_threads_per_session"))
+        .is_some();
+    let needed = !multi_agent_disabled && !has_agents_limit && !has_v2_limit;
+    eprintln!("{needed}");
+    needed
+}
+
+/// Edit a private copy, verify requested policies and publish if the original is unchanged.
+/// Parameters: path - discovered home/profile config; codex - native executable; disable_reserve - whether to set Reserve opt-out.
 /// Returns: updated resolved path, or an error leaving the original intact.
-fn disable_configuration(path: &Path, codex: &Path) -> Result<PathBuf, String> {
+fn apply_configuration(path: &Path, codex: &Path, disable_reserve: bool) -> Result<PathBuf, String> {
+    eprintln!("path={path:?}, codex={codex:?}, disable_reserve={disable_reserve}");
     let path = resolve_configuration(path)?;
     let original = read_optional(&path)?;
+    let parsed = match original.as_deref() {
+        Some(bytes) => Some(validate_toml(bytes)?),
+        None => None,
+    };
+    let write_reserve = needs_reserve_opt_out(parsed.as_ref(), disable_reserve);
+    let write_concurrency = needs_subagent_limit(parsed.as_ref());
+    if original.is_some() && !write_reserve && !write_concurrency {
+        eprintln!("{path:?}");
+        return Ok(path);
+    }
     let mode = match fs::metadata(&path) {
         Ok(metadata) => metadata.permissions().mode() & 0o777,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0o600,
@@ -276,19 +354,40 @@ fn disable_configuration(path: &Path, codex: &Path) -> Result<PathBuf, String> {
     {
         let mut rpc = ConfigurationRpc::start(codex, &directory.0)?;
         rpc.request(json!({"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "codex_install_config", "version": "1"}}}))?;
-        rpc.request(json!({"id": 2, "method": "config/value/write", "params": {
-            "keyPath": "features.luna_reserve_auto_switch", "value": false,
-            "mergeStrategy": "replace", "filePath": staged, "expectedVersion": null
-        }}))?;
+        let mut next_id = 2;
+        if write_reserve {
+            rpc.request(json!({"id": next_id, "method": "config/value/write", "params": {
+                "keyPath": "features.luna_reserve_auto_switch", "value": false,
+                "mergeStrategy": "replace", "filePath": staged, "expectedVersion": null
+            }}))?;
+            next_id += 1;
+        }
+        if write_concurrency {
+            rpc.request(json!({"id": next_id, "method": "config/value/write", "params": {
+                "keyPath": "agents.max_concurrent_threads_per_session",
+                "value": DEFAULT_SUBAGENT_CONCURRENCY_LIMIT,
+                "mergeStrategy": "replace", "filePath": staged, "expectedVersion": null
+            }}))?;
+        }
     }
     let result = validate_toml(&fs::read(&staged).map_err(|error| error.to_string())?)?;
-    if result
-        .get("features")
-        .and_then(|value| value.get("luna_reserve_auto_switch"))
-        .and_then(toml::Value::as_bool)
-        != Some(false)
+    if write_reserve
+        && result
+            .get("features")
+            .and_then(|value| value.get("luna_reserve_auto_switch"))
+            .and_then(toml::Value::as_bool)
+            != Some(false)
     {
         return Err("Reserve switch opt-out was not written".into());
+    }
+    if write_concurrency
+        && result
+            .get("agents")
+            .and_then(|value| value.get("max_concurrent_threads_per_session"))
+            .and_then(toml::Value::as_integer)
+            != Some(DEFAULT_SUBAGENT_CONCURRENCY_LIMIT as i64)
+    {
+        return Err("Subagent concurrency limit was not written".into());
     }
     if read_optional(&path)? != original {
         return Err(format!(
@@ -299,21 +398,39 @@ fn disable_configuration(path: &Path, codex: &Path) -> Result<PathBuf, String> {
     fs::set_permissions(&staged, Permissions::from_mode(mode))
         .map_err(|error| error.to_string())?;
     fs::rename(&staged, &path).map_err(|error| error.to_string())?;
+    eprintln!("{path:?}");
     Ok(path)
 }
 
-/// Validate all configs before disabling Reserve in each discovered home/profile.
-/// Parameters: home - target user's home; codex - native config editor executable.
+/// Validate all configs before applying Codex runtime policies in each discovered home/profile.
+/// Parameters: home - target user's home; codex - native config editor executable; disable_reserve - whether to set Reserve opt-out.
 /// Returns: ordered updated paths, or an error.
-pub fn disable_reserve_switch(home: &Path, codex: &Path) -> Result<Vec<PathBuf>, String> {
+pub fn apply_codex_policies(
+    home: &Path,
+    codex: &Path,
+    disable_reserve: bool,
+) -> Result<Vec<PathBuf>, String> {
+    eprintln!("home={home:?}, codex={codex:?}, disable_reserve={disable_reserve}");
     let paths = discover_configurations(home)?;
     for path in &paths {
         if let Some(bytes) = read_optional(path)? {
             validate_toml(&bytes)?;
         }
     }
-    paths
+    let updated: Vec<PathBuf> = paths
         .iter()
-        .map(|path| disable_configuration(path, codex))
-        .collect()
+        .map(|path| apply_configuration(path, codex, disable_reserve))
+        .collect::<Result<_, _>>()?;
+    eprintln!("updated_count={}", updated.len());
+    Ok(updated)
+}
+
+/// Validate all configs before applying fork Reserve opt-out and subagent concurrency policies.
+/// Parameters: home - target user's home; codex - native config editor executable.
+/// Returns: ordered updated paths, or an error.
+pub fn disable_reserve_switch(home: &Path, codex: &Path) -> Result<Vec<PathBuf>, String> {
+    eprintln!("home={home:?}, codex={codex:?}");
+    let result = apply_codex_policies(home, codex, true)?;
+    eprintln!("updated_count={}", result.len());
+    Ok(result)
 }

@@ -83,22 +83,6 @@ generators_release_bin() {
   return 1
 }
 
-# Run the native defaults command with no interpreter fallback.
-# Parameters: plugin-defaults CLI tokens. Returns: the helper status/output.
-run_plugin_defaults() {
-  local bin
-  bin="$(generators_release_bin plugin-defaults)" || return 1
-  "$bin" "$@"
-}
-
-# Run native plugin-defaults as the target user.
-# Parameters: plugin-defaults CLI tokens. Returns: the helper status/output.
-run_as_target_plugin_defaults() {
-  local bin
-  bin="$(generators_release_bin plugin-defaults)" || return 1
-  run_as_target "$bin" "$@"
-}
-
 # Read component metadata without build/network/file mutation during discovery.
 # Parameters: none; default.json is authoritative and generated rows are checksum-bound.
 # Returns: native rows when built, otherwise committed rows only for matching defaults.
@@ -115,22 +99,6 @@ prompt_component_rows() {
     return 1
   fi
   cat "$SCRIPT_DIR/installer/prompt_components.tsv"
-}
-
-# Invoke the Rust JSON query while retaining the caller's pipeline stdin.
-# Parameters: CLI tokens for setup-json. Returns: the exact query status/output.
-run_setup_json() {
-  local bin
-  bin="$(generators_release_bin setup-json)" || return 1
-  "$bin" "$@"
-}
-
-# Read a target user's registry through the shared Rust query owner.
-# Parameters: CLI tokens for setup-json. Returns: the exact query status/output.
-run_as_target_setup_json() {
-  local bin
-  bin="$(generators_release_bin setup-json)" || return 1
-  run_as_target "$bin" "$@"
 }
 
 # Delegate optional lifecycle operations to the native owner, preserving overrides.
@@ -165,7 +133,7 @@ run_provider_owner() {
   run_as_target env CCS_SETUP_SOURCE_DIR="$SCRIPT_DIR" \
     QWEN_CODEX_HOME="${QWEN_CODEX_HOME:-$TARGET_HOME/.codex-qwen}" \
     QWEN_CODEX_NPM_PREFIX="${QWEN_CODEX_NPM_PREFIX:-$TARGET_HOME/.local/codex-qwen}" \
-    QWEN_CODEX_LMSTUDIO_MODEL="${QWEN_CODEX_LMSTUDIO_MODEL:-qwen3.8-27b}" \
+    QWEN_CODEX_LMSTUDIO_MODEL="${QWEN_CODEX_LMSTUDIO_MODEL:-qwen4-35b-a3b}" \
     OPENROUTER_CODEX_HOME="${OPENROUTER_CODEX_HOME:-$TARGET_HOME/.codex-openrouter}" \
     OPENROUTER_CODEX_NPM_PREFIX="${OPENROUTER_CODEX_NPM_PREFIX:-$TARGET_HOME/.local/codex-openrouter}" \
     OPENROUTER_CODEX_MODEL="${OPENROUTER_CODEX_MODEL:-stealth/ox-alpha}" \

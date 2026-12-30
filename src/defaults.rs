@@ -3,6 +3,15 @@
 //! Thin facade over the focused `defaults_*` sibling modules: every original
 //! public name is re-exported here so every caller works unchanged.
 
+// Keep native discovery diagnostics separate from unconditional CLI errors.
+macro_rules! defaults_trace {
+    ($($arg:tt)*) => {
+        if std::env::var("MT_STACK_VERBOSE").as_deref() == Ok("1") {
+            eprintln!($($arg)*);
+        }
+    };
+}
+
 #[path = "defaults_args.rs"]
 mod defaults_args;
 #[path = "defaults_catalog.rs"]
@@ -26,6 +35,7 @@ pub use defaults_args::{Command, DefaultsArgs, Tool};
 pub use defaults_parse::parse_defaults_args;
 pub use defaults_run::run_defaults;
 pub(crate) use defaults_catalog::load_defaults;
+pub(crate) use defaults_claude::hide_account;
 pub(crate) use defaults_config::{merge_grok, merge_opencode, require_grok_config, require_opencode_config};
 pub(crate) use defaults_install::{install_plugin_at, install_shared_codex_skill, install_skill_at};
 pub(crate) use defaults_run::run_with_defaults;

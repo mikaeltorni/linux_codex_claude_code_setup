@@ -14,9 +14,9 @@ ISC_RUNTIME_OPERATIONS_SOURCED=1
 # Remove converted component IDs in reverse manifest order; preserve receipt-only removal.
 # Parameters: $@ - converted component identifiers. Returns: zero on success, two on rejection, one on execution failure.
 _isc_uninstall_components() {
-  printf 'arguments=%s\n' "$*" >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf 'arguments=%s\n' "$*" >&2
   local selected=" " id_argument
-  _isc_validate_ids "$@" || { printf '2\n' >&2; return 2; }
+  _isc_validate_ids "$@" || { [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '2\n' >&2; return 2; }
   for id_argument in "$@"; do selected+="$id_argument "; done
   local i entry id label def fn detect un ran=0
   local -a order=() failed=()
@@ -34,7 +34,7 @@ _isc_uninstall_components() {
     if [[ -z "$un" ]]; then
       isc_log_warn "component '$id' has no uninstall function — clearing receipt only"
       msg "[$ISC_REPO_NAME] '$label' ($id) has no uninstall step — clearing its install record only."
-      _isc_clear_receipt "$id"
+      _isc_clear_receipt "$id" || failed+=("$id")
       continue
     fi
     if ! declare -F "$un" >/dev/null 2>&1; then
@@ -49,9 +49,10 @@ _isc_uninstall_components() {
       isc_log_error "uninstall of '$id' failed (continuing)"
       msg "WARN: uninstall of '$id' failed (continuing)"
       failed+=("$id")
-    else
-      _isc_clear_receipt "$id"
+    elif _isc_clear_receipt "$id"; then
       isc_log_info "component '$id' uninstalled"
+    else
+      failed+=("$id")
     fi
   done
   if (( ran == 0 )); then
@@ -59,17 +60,17 @@ _isc_uninstall_components() {
   fi
   if (( ${#failed[@]} > 0 )); then
     msg "[$ISC_REPO_NAME] Components with uninstall failures: ${failed[*]}"
-    printf '%s\n' 1 >&2
+    [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '%s\n' 1 >&2
     return 1
   fi
-  printf '%s\n' 0 >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '%s\n' 0 >&2
   return 0
 }
 
 # Run the optional ISC_CORE hook before any component runs.
 # Parameters: none. Returns: zero to continue; two when the core install failed.
 _isc_install_core_hook() {
-  printf 'parameters=none\n' >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf 'parameters=none\n' >&2
   if [[ -n "${ISC_CORE:-}" ]] && declare -F "$ISC_CORE" >/dev/null 2>&1; then
     isc_log_info "running core install '$ISC_CORE'"
     if ! "$ISC_CORE"; then
@@ -81,55 +82,53 @@ _isc_install_core_hook() {
     isc_log_warn "core install function '$ISC_CORE' is not defined — skipping"
     msg "WARN: core install function '$ISC_CORE' is not defined — skipping" >&2
   fi
-  printf '0\n' >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '0\n' >&2
   return 0
 }
 
-# Run the optional one-time ISC_PREFLIGHT hook when no component ran yet.
-# Parameters: $1 - number of components already run. Returns: zero always.
-_isc_run_preflight_hook() {
-  printf 'ran=%s\n' "$1" >&2
-  if (( $1 == 0 )) && [[ -n "${ISC_PREFLIGHT:-}" ]] \
-     && declare -F "$ISC_PREFLIGHT" >/dev/null 2>&1; then
-    isc_log_debug "running preflight '$ISC_PREFLIGHT'"
-    "$ISC_PREFLIGHT" || {
-      isc_log_warn "preflight '$ISC_PREFLIGHT' reported a problem (continuing)"
-      msg "WARN: preflight '$ISC_PREFLIGHT' reported a problem (continuing)"
-    }
+# Run a lifecycle callback and enforce the owner's failure policy.
+# Parameters: $1 - phase name, $2 - callback name, $3 - required flag.
+# Returns: two for a missing or failed required callback, otherwise zero.
+_isc_run_install_hook() {
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf 'phase=%s callback=%s required=%s\n' "$1" "$2" "$3" >&2
+  local _isc_hook_phase="$1" _isc_hook_callback="$2" _isc_hook_required="$3" _isc_hook_problem=""
+  if [[ -z "$_isc_hook_callback" ]] || ! declare -F -- "$_isc_hook_callback" >/dev/null 2>&1; then
+    _isc_hook_problem="is not defined"
+  else
+    isc_log_debug "running $_isc_hook_phase '$_isc_hook_callback'"
+    "$_isc_hook_callback" || _isc_hook_problem="failed"
   fi
-  printf '0\n' >&2
-  return 0
-}
-
-# Run the optional ISC_POSTFLIGHT hook after at least one component ran.
-# Parameters: $1 - number of components that ran. Returns: zero always.
-_isc_run_postflight_hook() {
-  printf 'ran=%s\n' "$1" >&2
-  if (( $1 > 0 )) && [[ -n "${ISC_POSTFLIGHT:-}" ]] \
-     && declare -F "$ISC_POSTFLIGHT" >/dev/null 2>&1; then
-    isc_log_debug "running postflight '$ISC_POSTFLIGHT'"
-    "$ISC_POSTFLIGHT" || {
-      isc_log_warn "postflight '$ISC_POSTFLIGHT' reported a problem (continuing)"
-      msg "WARN: postflight '$ISC_POSTFLIGHT' reported a problem (continuing)"
-    }
+  if [[ -n "$_isc_hook_problem" && "$_isc_hook_required" == 1 ]]; then
+    isc_log_error "required $_isc_hook_phase '$_isc_hook_callback' $_isc_hook_problem"
+    msg "ERROR: [$ISC_REPO_NAME] required $_isc_hook_phase '$_isc_hook_callback' $_isc_hook_problem" >&2
+    [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '2\n' >&2
+    return 2
   fi
-  printf '0\n' >&2
+  if [[ "$_isc_hook_problem" == failed ]]; then
+    isc_log_warn "$_isc_hook_phase '$_isc_hook_callback' reported a problem (continuing)"
+    msg "WARN: $_isc_hook_phase '$_isc_hook_callback' reported a problem (continuing)"
+  fi
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '0\n' >&2
   return 0
 }
 
-# Print the first requirement of $2 that is neither completed ($3) nor installed.
-# Parameters: $1 - dependent id; $2 - raw comma/space requirement list; $3 -
-#   completed id string padded with spaces. Returns: zero and prints the unmet id.
+# Check prerequisites once, in manifest order.
+# Parameters: $1 - requirement list; $2 - completed IDs padded with spaces.
+# Returns: zero if satisfied, one with the missing ID, or the detector error.
 _isc_unmet_requirement() {
-  printf 'id=%s requires=%s completed=%s\n' "$1" "$2" "$3" >&2
-  local requirement
-  for requirement in ${2//,/ }; do
-    if [[ "$3" != *" $requirement "* ]] && ! _isc_is_installed "$requirement"; then
-      break
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf 'requires=%s completed=%s\n' "$1" "$2" >&2
+  local requirement rc
+  for requirement in ${1//,/ }; do
+    if [[ "$2" == *" $requirement "* ]] || _isc_is_installed "$requirement"; then
+      continue
+    else
+      rc=$?
+      printf '%s\n' "$requirement"
+      [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf 'requirement=%s status=%s\n' "$requirement" "$rc" >&2
+      return "$rc"
     fi
   done
-  printf '%s\n' "$requirement" >&2
-  printf '%s\n' "$requirement"
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '0\n' >&2
   return 0
 }
 
@@ -138,20 +137,20 @@ _isc_unmet_requirement() {
 #   $4 - nameref of the completed-ids string; $5 - nameref of the failed array.
 # Returns: zero always; failures are appended to the failed array.
 _isc_install_one() {
-  printf 'id=%s fn=%s label=%s\n' "$1" "$2" "$3" >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf 'id=%s fn=%s label=%s completed_ref=%s failed_ref=%s\n' "$1" "$2" "$3" "$4" "$5" >&2
   local id="$1" fn="$2" label="$3"
   local -n _completed_ref="$4" _failed_ref="$5"
   if [[ -z "$fn" ]]; then
     isc_log_warn "component '$id' has no install function — skipping"
     msg "WARN: component '$id' has no install function — skipping"
-    printf '0\n' >&2
+    [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '0\n' >&2
     return 0
   fi
   if ! declare -F "$fn" >/dev/null 2>&1; then
     isc_log_warn "install function '$fn' for component '$id' is not defined — skipping"
     msg "WARN: install function '$fn' for component '$id' is not defined — skipping"
     _failed_ref+=("$id")
-    printf '0\n' >&2
+    [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '0\n' >&2
     return 0
   fi
   isc_log_info "installing component: $label ($id) via $fn"
@@ -160,12 +159,13 @@ _isc_install_one() {
     isc_log_error "component '$id' failed (continuing)"
     msg "WARN: component '$id' failed (continuing)"
     _failed_ref+=("$id")
-  else
+  elif _isc_mark_installed "$id"; then
     isc_log_info "component '$id' completed"
-    _isc_mark_installed "$id"
     _completed_ref+="$id "
+  else
+    _failed_ref+=("$id")
   fi
-  printf '0\n' >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '0\n' >&2
   return 0
 }
 
@@ -173,27 +173,32 @@ _isc_install_one() {
 # Core runs for empty selections. Derived selections skip unavailable prerequisites;
 # explicit selections report them as failures. Component failures do not stop siblings.
 # Parameters: $1 - strict/derived origin; remaining arguments - converted component IDs.
-# Returns: zero on success, one for component failures, two for rejected input or core failure.
+# Returns: zero on success, one for component failures, two for rejected input or failure of core or a required hook.
 _isc_install_components() {
-  printf 'arguments=%s\n' "$*" >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf 'arguments=%s\n' "$*" >&2
   local selected=" " id_argument
   local strictness="$1"; shift
-  _isc_validate_ids "$@" || { printf '2\n' >&2; return 2; }
+  _isc_validate_ids "$@" || { [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '2\n' >&2; return 2; }
   for id_argument in "$@"; do selected+="$id_argument "; done
   local completed=" "
-  local entry id label def fn detect uninstall section requires ran=0
+  local entry id label def fn detect uninstall section requires requirement rc ran=0
   local -a failed=()
   isc_log_info "run_selected requested ids:${selected}"
   # Install the repository core before anything else, regardless of selection.
   if ! _isc_install_core_hook; then
-    printf '%s\n' 2 >&2
+    [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '%s\n' 2 >&2
     return 2
   fi
   for entry in "${ISC_COMPONENTS[@]}"; do
-    IFS='|' read -r id label def fn detect uninstall section requires <<<"$entry"
+    IFS='|' read -r id label def fn detect uninstall section requires _ <<<"$entry"
     [[ "$selected" == *" $id "* ]] || continue
-    if ! _isc_requirements_satisfied "$id" "$completed"; then
-      requirement="$(_isc_unmet_requirement "$id" "$requires" "$completed")"
+    rc=0
+    requirement="$(_isc_unmet_requirement "$requires" "$completed")" || rc=$?
+    if (( rc != 0 )); then
+      if (( rc > 1 )); then
+        failed+=("$id")
+        continue
+      fi
       msg "WARN: component '$id' requires component '$requirement' to be selected or installed — skipping"
       if [[ "$strictness" == "strict" ]]; then
         isc_log_error "component '$id' requires unavailable component '$requirement'"
@@ -206,12 +211,18 @@ _isc_install_components() {
     # Run the optional one-time preflight (e.g. ensuring the session bus) just
     # before the first real component, so an empty/unmatched selection is a
     # genuine no-op.
-    _isc_run_preflight_hook "$ran"
+    if (( ran == 0 )) && ! _isc_run_install_hook preflight "${ISC_PREFLIGHT:-}" "${ISC_PREFLIGHT_REQUIRED:-0}"; then
+      [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '2\n' >&2
+      return 2
+    fi
     ran=$((ran + 1))
     _isc_install_one "$id" "$fn" "$label" completed failed
   done
   # Optional postflight (e.g. audits, sudo-required summaries) after components.
-  _isc_run_postflight_hook "$ran"
+  if (( ran > 0 )) && ! _isc_run_install_hook postflight "${ISC_POSTFLIGHT:-}" "${ISC_POSTFLIGHT_REQUIRED:-0}"; then
+    [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '2\n' >&2
+    return 2
+  fi
 
   if (( ran == 0 )); then
     isc_log_info "no components selected — nothing to do"
@@ -220,32 +231,32 @@ _isc_install_components() {
   if (( ${#failed[@]} > 0 )); then
     isc_log_error "components with failures: ${failed[*]}"
     msg "[$ISC_REPO_NAME] Components with failures: ${failed[*]}"
-    printf '%s\n' 1 >&2
+    [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '%s\n' 1 >&2
     return 1
   fi
   isc_log_info "run_selected completed successfully ($ran component(s))"
-  printf '%s\n' 0 >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '%s\n' 0 >&2
   return 0
 }
 
 # Preserve the legacy public list entrypoint while passing converted IDs to installation.
 # Parameters: $1 - raw component list; $2 - optional strict/derived origin. Returns: operation exit status.
 _isc_run_selected() {
-  printf 'raw_ids=%s origin=%s\n' "$1" "${2:-derived}" >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf 'raw_ids=%s origin=%s\n' "$1" "${2:-derived}" >&2
   local rc
-  _isc_parse_ids "$1" || { printf '2\n' >&2; return 2; }
+  _isc_parse_ids "$1" || { [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '2\n' >&2; return 2; }
   _isc_install_components "${2:-derived}" "${_ISC_IDS[@]}"; rc=$?
-  printf '%s\n' "$rc" >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '%s\n' "$rc" >&2
   return "$rc"
 }
 
 # Preserve the legacy public list entrypoint while passing converted IDs to removal.
 # Parameters: $1 - raw component list. Returns: operation exit status.
 _isc_uninstall_selected() {
-  printf 'raw_ids=%s\n' "$1" >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf 'raw_ids=%s\n' "$1" >&2
   local rc
-  _isc_parse_ids "$1" || { printf '2\n' >&2; return 2; }
+  _isc_parse_ids "$1" || { [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '2\n' >&2; return 2; }
   _isc_uninstall_components "${_ISC_IDS[@]}"; rc=$?
-  printf '%s\n' "$rc" >&2
+  [[ ${MT_STACK_VERBOSE:-0} != 1 ]] || printf '%s\n' "$rc" >&2
   return "$rc"
 }

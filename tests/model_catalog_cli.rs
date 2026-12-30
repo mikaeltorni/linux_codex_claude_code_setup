@@ -49,20 +49,29 @@ fn ox_alpha_catalog_matches_python_on_two_runs() {
 }
 
 #[test]
+/// Strip variant suffixes, title unknown models, and apply the default 128K context window.
+/// Parameters: none.
+/// Returns: None.
 fn strips_variant_and_titles_unknown_models() {
+    println!("parameters=none");
     let dir = home("qwen");
-    let result = run(&[dir.to_str().unwrap(), "qwen3.8-27b@fast"], None);
+    let result = run(&[dir.to_str().unwrap(), "qwen4-35b-a3b@fast"], None);
     assert_eq!(result.status.code(), Some(0), "{:?}", result);
     let text = fs::read_to_string(dir.join("model-catalog.json")).unwrap();
-    assert!(text.contains("\"slug\": \"qwen3.8-27b\""), "{text}");
-    assert!(text.contains("\"display_name\": \"Qwen3.8 27B\""), "{text}");
-    assert!(text.contains("\"context_window\": 40960"), "{text}");
+    assert!(text.contains("\"slug\": \"qwen4-35b-a3b\""), "{text}");
+    assert!(text.contains("\"display_name\": \"Qwen4 35B A3B\""), "{text}");
+    assert!(text.contains("\"context_window\": 131072"), "{text}");
     assert!(!text.ends_with('\n'));
     let _ = fs::remove_dir_all(dir);
+    println!("None");
 }
 
 #[test]
+/// Fall back to the 128K default context window on invalid input while keeping known free labels.
+/// Parameters: none.
+/// Returns: None.
 fn invalid_context_uses_the_default_and_known_free_label() {
+    println!("parameters=none");
     let dir = home("free");
     let result = run(
         &[
@@ -75,21 +84,27 @@ fn invalid_context_uses_the_default_and_known_free_label() {
     let text = fs::read_to_string(dir.join("model-catalog.json")).unwrap();
     assert!(text.contains("\"display_name\": \"Nemotron 3 Super (free)\""), "{text}");
     assert!(text.contains("\"slug\": \"nvidia/nemotron-3-super-120b-a12b:free\""), "{text}");
-    assert!(text.contains("\"context_window\": 40960"), "{text}");
-    assert!(text.contains("\"max_context_window\": 40960"), "{text}");
+    assert!(text.contains("\"context_window\": 131072"), "{text}");
+    assert!(text.contains("\"max_context_window\": 131072"), "{text}");
     let _ = fs::remove_dir_all(dir);
+    println!("None");
 }
 
 #[test]
+/// Honor an explicit context window override and title underscored model names.
+/// Parameters: none.
+/// Returns: None.
 fn explicit_context_and_underscored_name() {
+    println!("parameters=none");
     let dir = home("custom");
-    let result = run(&[dir.to_str().unwrap(), "custom/some_model"], Some("131072"));
+    let result = run(&[dir.to_str().unwrap(), "custom/some_model"], Some("262144"));
     assert_eq!(result.status.code(), Some(0), "{:?}", result);
     let text = fs::read_to_string(dir.join("model-catalog.json")).unwrap();
     assert!(text.contains("\"slug\": \"custom/some_model\""), "{text}");
     assert!(text.contains("\"display_name\": \"Some Model\""), "{text}");
-    assert!(text.contains("\"context_window\": 131072"), "{text}");
+    assert!(text.contains("\"context_window\": 262144"), "{text}");
     let _ = fs::remove_dir_all(dir);
+    println!("None");
 }
 
 #[test]

@@ -135,10 +135,18 @@ def test_acc_tracked_qwen_launcher_is_separate_from_plain_qwen() -> None:
 
 
 def test_plain_qwen_defaults_match_the_startup_model() -> None:
-    """The provider-owned plain launcher must target the same Qwen profile as ACC."""
+    """The provider-owned plain launcher must target the same Qwen profile as ACC.
+
+    Parameters: none.
+    Returns: None.
+    """
+    print("parameters=none")
     defaults = (ROOT / "configs" / "codex_instances" / "defaults.sh").read_text(
         encoding="utf-8"
     )
-    assert 'QWEN_CODEX_LMSTUDIO_MODEL="${QWEN_CODEX_LMSTUDIO_MODEL:-qwen3.8-27b}"' in defaults
-    assert 'QWEN_CODEX_CONTEXT_WINDOW="40960"' in defaults
-    assert 'QWEN_CODEX_AUTO_COMPACT_TOKEN_LIMIT="35840"' in defaults
+    generators = (ROOT / "lib" / "setup_generators.sh").read_text(encoding="utf-8")
+    assert 'QWEN_CODEX_LMSTUDIO_MODEL="${QWEN_CODEX_LMSTUDIO_MODEL:-qwen4-35b-a3b}"' in defaults
+    assert 'QWEN_CODEX_CONTEXT_WINDOW="131072"' in defaults
+    assert 'QWEN_CODEX_AUTO_COMPACT_TOKEN_LIMIT="114688"' in defaults
+    assert 'QWEN_CODEX_LMSTUDIO_MODEL="${QWEN_CODEX_LMSTUDIO_MODEL:-qwen4-35b-a3b}"' in generators
+    print(None)

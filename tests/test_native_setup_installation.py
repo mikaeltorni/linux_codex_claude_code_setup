@@ -109,7 +109,7 @@ def test_missing_native_helper_fails_before_marketplace_mutation(tmp_path):
     catalog.mkdir()
     (catalog / "kept").write_text("existing catalog")
     env.update(PROGRAMMING_PROMPTS_MARKETPLACE_DIR=str(catalog), PROGRAMMING_PROMPTS_DIR=str(home / "prompts"))
-    for call in ("run_plugin_defaults --defaults \"$SCRIPT_DIR/default.json\" list", "run_as_target_plugin_defaults --defaults \"$SCRIPT_DIR/default.json\" list", "generate_programming_prompts_marketplace"):
+    for call in ("run_prompt_owner homes", "run_native_component detect claude_code", "run_prompt_owner generate"):
         result = shell('source "$SCRIPT_DIR/lib/plugin_installation.sh"; run_as_target() { "$@"; }; ' + call, env)
         assert result.returncode not in (0, 95), result.stderr
         assert "unexpected Python launch" not in result.stderr
@@ -245,6 +245,61 @@ def test_failed_build_installs_nothing(tmp_path):
     assert result.returncode == 82, result.stderr
     assert not list(home.rglob("*"))
     assert not (checkout / "dist").exists()
+    print(None)
+
+
+
+def test_installer_requires_build_before_using_stale_helpers(tmp_path):
+    """Stop the public installer on build failure and allow clean and repeated installs.
+
+    Parameters: tmp_path - isolated checkout, tools, and target home.
+    Returns: None.
+    """
+    print(f"tmp_path={tmp_path}")
+    checkout, home, env = isolated_checkout(tmp_path)
+    (checkout.parent / "linux_installation_scripts_functions").unlink()
+    release = checkout / "target/release"
+    release.mkdir(parents=True)
+    installed_bin = home / ".local/bin"
+    installed_bin.mkdir(parents=True)
+    stale = "#!/bin/bash\nprintf 'stale engine\\n'\n"
+    for directory in (release, installed_bin):
+        engine = directory / "codex-history-sync"
+        engine.write_text(stale)
+        engine.chmod(0o755)
+    cargo = tmp_path / "tools/cargo"
+    cargo.write_text('''#!/bin/bash
+set -eu
+printf 'fixture Cargo build\\n'
+if [[ "$FIXTURE_BUILD_FAIL" == 1 ]]; then
+    printf 'fixture compiler failed\\n' >&2
+    exit 82
+fi
+printf '#!/bin/bash\\nexit 0\\n' > "$SCRIPT_DIR/target/release/codex-history-sync"
+for name in $FIXTURE_HELPERS; do
+    install -m 755 "$SCRIPT_DIR/target/release/codex-history-sync" "$SCRIPT_DIR/target/release/$name"
+done
+printf '#!/bin/bash\\ncat "$SCRIPT_DIR/installer/prompt_components.tsv"\\n' > "$SCRIPT_DIR/target/release/plugin-defaults"
+chmod +x "$SCRIPT_DIR/target/release/"{codex-history-sync,plugin-defaults}
+''')
+    cargo.chmod(0o755)
+    env["FIXTURE_HELPERS"] = " ".join(name for name in NAMES if name != "codex-history-sync")
+    command = ["bash", "install.sh", "--select", "codex_history_sync"]
+    launcher = installed_bin / "codexsync"
+    failed = subprocess.run(command, cwd=checkout, env=dict(env, FIXTURE_BUILD_FAIL="1"), capture_output=True, text=True)
+    assert (failed.returncode, launcher.exists()) == (1, False), failed.stdout + failed.stderr
+    assert "fixture compiler failed" in failed.stdout
+    assert "required preflight 'agent_cli_preflight' failed" in failed.stdout
+    log, = (checkout / ".log").glob("linux_codex_claude_code_setup-*.log")
+    assert "fixture compiler failed" in log.read_text()
+    assert (installed_bin / "codex-history-sync").read_text() == stale
+    assert not (checkout / "dist").exists()
+    for _ in range(2):
+        result = subprocess.run(command, cwd=checkout, env=dict(env, FIXTURE_BUILD_FAIL="0"), capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stdout.count("fixture Cargo build") == 1, result.stdout
+        assert os.access(launcher, os.X_OK)
+        assert (installed_bin / "codex-history-sync").read_text() == "#!/bin/bash\nexit 0\n"
     print(None)
 
 

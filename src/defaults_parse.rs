@@ -8,7 +8,7 @@ use super::defaults_args::{Command, DefaultsArgs, Tool};
 /// Parameters: args - command tokens excluding the program name.
 /// Returns: converted defaults path and operation, or a usage error.
 pub fn parse_defaults_args(args: &[String]) -> Result<DefaultsArgs, String> {
-    eprintln!("args={args:?}");
+    defaults_trace!("args={args:?}");
     let mut defaults = PathBuf::from("default.json");
     let mut index = 0;
     if args.first().map(String::as_str) == Some("--defaults") {
@@ -43,7 +43,7 @@ pub fn parse_defaults_args(args: &[String]) -> Result<DefaultsArgs, String> {
         }
     };
     let result = DefaultsArgs { defaults, command };
-    eprintln!("{result:?}");
+    defaults_trace!("{result:?}");
     Ok(result)
 }
 

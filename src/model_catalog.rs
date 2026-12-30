@@ -42,11 +42,17 @@ pub fn write_catalog(home: &Path, model: &str) -> Result<(), String> {
     fs::write(path, crate::python_json::dumps(&catalog, false)).map_err(|error| error.to_string())
 }
 
+/// Resolve the default or environment-configured model catalog context window.
+/// Parameters: none.
+/// Returns: integer context window token limit, defaulting to 131072.
 fn context_window() -> i64 {
-    match env::var("QWEN_CODEX_CONTEXT_WINDOW") {
-        Ok(text) => text.parse::<i64>().unwrap_or(40960),
-        Err(_) => 40960,
-    }
+    eprintln!("parameters=none");
+    let result = match env::var("QWEN_CODEX_CONTEXT_WINDOW") {
+        Ok(text) => text.parse::<i64>().unwrap_or(131072),
+        Err(_) => 131072,
+    };
+    eprintln!("{result}");
+    result
 }
 
 fn catalog_display_name(base_model: &str) -> String {

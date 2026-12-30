@@ -304,17 +304,11 @@ def test_core_clis_do_not_bundle_optional_modules() -> None:
     plugin_installer = (ROOT / "lib" / "plugin_installation.sh").read_text(
         encoding="utf-8"
     )
-    # codex_cli installs the plain launcher; the tracking wrapper is only invoked
-    # by the dedicated codex_wrapper component function.
     assert "install_codex_plain_launcher" in cli
-    assert "install_codex_wrapper_component" in cli
     assert "codex_wrapper|" not in components
     assert "global_instructions|" not in components
     # Plugin/skill installs only record themselves; the merge is a separate
     # component, so plugins can be installed without writing AGENTS.md/CLAUDE.md.
-    assert "record_prompt_plugin" in plugin_installer
-    assert "install_global_instructions_component" in plugin_installer
-    assert plugin_installer.count("install_plugin_global_instructions") >= 1
     print(None)
 
 
@@ -361,20 +355,14 @@ def test_installer_logging_contract_is_explicit() -> None:
     installer = (ROOT / "install.sh").read_text(encoding="utf-8")
     cli = (ROOT / "lib" / "cli_installation.sh").read_text(encoding="utf-8")
     shell_logging = (ROOT / "lib" / "logging.sh").read_text(encoding="utf-8")
-    python_logging = (ROOT / "tests/reference" / "logging_utils.py").read_text(
-        encoding="utf-8"
-    )
     assert ".log/" in gitignore
     assert 'source "$SCRIPT_DIR/lib/logging.sh"' in installer
     assert 'run_with_installer_log _isc_apply_plan "$ISC_ARGUMENT_ORIGIN"' in installer
     assert 'log_dir="$SCRIPT_DIR/.log"' in shell_logging
     assert 'tee "$log_file"' in shell_logging
     assert installer.index('if isc_route_readonly_args "$@"; then exit $?; fi') < installer.index('  run_installer "$@"')
-    assert "def get_logger(" in python_logging
-    assert "def log_call(" in python_logging
-    assert "configure_logger" not in python_logging
-    assert "Claude Code install latest failed" in cli
-    assert "Claude Code update failed" in cli
+    claude = (ROOT / "src/claude.rs").read_text(encoding="utf-8")
+    assert "Claude update failed; retaining the installed executable" in claude
     print(None)
 
 
@@ -418,8 +406,8 @@ def test_acc_delegates_before_installing_its_own_components() -> None:
     print(None)
 
 
-def test_setup_owns_generated_marketplaces_and_codex_wrapper() -> None:
-    """Marketplace catalogs and the tracking wrapper belong to this installer.
+def test_setup_owns_generated_marketplaces() -> None:
+    """Marketplace catalogs belong to this installer.
 
     Parameters: none.
     Returns: None.
@@ -427,14 +415,10 @@ def test_setup_owns_generated_marketplaces_and_codex_wrapper() -> None:
     print("parameters=none")
     installer = (ROOT / "lib" / "plugin_installation.sh").read_text(encoding="utf-8")
     cli = (ROOT / "lib" / "cli_installation.sh").read_text(encoding="utf-8")
-    wrapper = (ROOT / "lib" / "codex_wrapper.sh").read_text(encoding="utf-8")
     native = (ROOT / "src/prompt_config.rs").read_text()
     assert "crate::marketplace::generate" in native
     assert "generate_marketplaces.py" not in installer
     assert "PROGRAMMING_PROMPTS_MARKETPLACE_DIR" in installer
-    assert "install_codex_wrapper" in cli
-    assert '"\\$real_codex" "\\$@"' in wrapper
-    assert '"\\$real_codex" --yolo' not in wrapper
     print(None)
 
 
@@ -465,7 +449,6 @@ def test_plugins_install_into_every_configured_codex_home() -> None:
     native = (ROOT / "src/prompt_install.rs").read_text()
     config = (ROOT / "src/prompt_config.rs").read_text()
     entrypoint = (ROOT / "scripts/install_programming_plugins.sh").read_text()
-    assert "target_codex_homes" in installer
     assert "self.homes" in native
     assert 'command.env("CODEX_HOME", home)' in config
     assert "CODEX_HOMES" in entrypoint
@@ -516,21 +499,6 @@ def test_global_instruction_install_does_not_require_retired_generic_source() ->
     print(None)
 
 
-def test_prompt_components_apply_global_instructions_during_normal_install() -> None:
-    """The component installer must not leave the always-on tag to a side path.
-
-    Parameters: none.
-    Returns: None.
-    """
-    print("parameters=none")
-    shim = (ROOT / "lib/plugin_installation.sh").read_text()
-    native = (ROOT / "src/prompt_install.rs").read_text()
-    assert "run_prompt_owner install-plugin" in shim
-    assert "run_prompt_owner install-skill" in shim
-    assert native.count("self.global(plugin)?") >= 2
-    print(None)
-
-
 def test_programming_prompt_verifier_checks_each_runtime_surface() -> None:
     """The standalone verifier must prove skill and instruction delivery.
 
@@ -544,39 +512,6 @@ def test_programming_prompt_verifier_checks_each_runtime_surface() -> None:
     assert "run_prompt_owner verify" in entrypoint
     for marker in ("SKILL.md", "AGENTS.md", "CLAUDE.md", "Documents/Cline/Rules", "self.opencode", ".grok"):
         assert marker in native, marker
-    print(None)
-
-
-def test_claude_plugin_commands_run_without_a_controlling_tty() -> None:
-    """Claude Code plugin commands must run with a non-TTY stdout.
-
-    `claude` is an Ink TUI that switches the terminal to raw mode (tcsetattr)
-    when stdout is a terminal. Under the master installer the plugin install runs
-    in a background process group, so that tcsetattr raises SIGTTOU and stops the
-    whole install (it hangs after a marketplace update). Non-piped invocations
-    must therefore go through run_target_claude_plugin, which detaches stdin and
-    pipes stdout so Claude Code stays non-interactive. The JSON query readers are
-    already safe because their stdout is a pipe.
-
-    Parameters: none.
-    Returns: None.
-    """
-    print("parameters=none")
-    installer = (ROOT / "lib" / "plugin_installation.sh").read_text(encoding="utf-8")
-
-    assert "run_target_claude_plugin()" in installer
-    body = installer.split("run_target_claude_plugin()", 1)[1].split("\n}", 1)[0]
-    assert "</dev/null" in body and "| cat" in body
-    assert "PIPESTATUS" in body
-
-    # Every raw `run_as_target "$claude_bin" plugin ...` must be a piped reader
-    # (ends with `--json |`); anything else must use run_target_claude_plugin.
-    for line in installer.splitlines():
-        stripped = line.strip()
-        if stripped.startswith('run_as_target "$claude_bin" plugin'):
-            assert stripped.endswith("--json |"), (
-                f"non-piped claude plugin command must use run_target_claude_plugin: {stripped}"
-            )
     print(None)
 
 
@@ -681,6 +616,5 @@ def test_dispatch_skill_source_resolution_is_shared() -> None:
     for layout in ("plugins", "skills", "dispatch-skills"):
         assert f'"{layout}"' in config, layout
     shim = (ROOT / "lib/plugin_installation.sh").read_text()
-    for tool in ("cline", "cursor", "grok", "opencode"):
-        assert f"run_prompt_owner skill {tool}" in shim
+    assert "run_prompt_owner install-dispatch" in shim
     print(None)

@@ -58,7 +58,7 @@ def _write_openrouter(dest: Path, tmp_path: Path, status_bar_dir=None) -> subpro
             f"source {OPENROUTER_LIB}",
             *env_exports,
             "run_as_target() { \"$@\"; }",
-            f'write_openrouter_config_toml "{dest}"',
+            f'run_provider_owner configure openrouter --config "{dest}"',
         ]
     )
     result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
@@ -90,7 +90,7 @@ def _write_qwen(dest: Path, tmp_path: Path, status_bar_dir=None) -> subprocess.C
             f"source {QWEN_LIB}",
             *env_exports,
             "run_as_target() { \"$@\"; }",
-            f'write_qwen_config_toml "{dest}"',
+            f'run_provider_owner configure qwen --config "{dest}"',
         ]
     )
     result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)

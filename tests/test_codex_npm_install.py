@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALL = ROOT / "target/release/setup-install"
@@ -37,12 +38,32 @@ if not os.environ.get('MISSING_BIN'):
     (package / 'package.json').write_text(json.dumps({'type': 'module', 'version': os.environ.get('MOCK_VERSION', 'fixture1')}))
     script = package / 'bin/codex.js'
     script.write_text("""#!/usr/bin/env node
-import {readFileSync} from 'node:fs';
+import {appendFileSync, readFileSync} from 'node:fs';
+import {createInterface} from 'node:readline';
 const info = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
 const args = process.argv.slice(2);
-if (args.includes('--version')) console.log('codex-cli ' + info.version);
-else console.log(JSON.stringify({args, home: process.env.CODEX_HOME ?? '', version: info.version}));
-process.exit(Number(process.env.FIXTURE_EXIT ?? 0));
+if (args.includes('--version')) {
+  console.log('codex-cli ' + info.version);
+  process.exit(Number(process.env.FIXTURE_EXIT ?? 0));
+}
+if (args[0] === 'app-server') {
+  const rl = createInterface({input: process.stdin});
+  rl.on('line', (line) => {
+    const req = JSON.parse(line);
+    if (req.method === 'config/value/write') {
+      const {keyPath, value, filePath} = req.params;
+      if (keyPath === 'agents.max_concurrent_threads_per_session') {
+        appendFileSync(filePath, `\\n[agents]\\nmax_concurrent_threads_per_session = ${value}\\n`);
+      } else if (keyPath === 'features.luna_reserve_auto_switch') {
+        appendFileSync(filePath, `\\n[features]\\nluna_reserve_auto_switch = ${value}\\n`);
+      }
+    }
+    console.log(JSON.stringify({id: req.id, result: {}}));
+  });
+} else {
+  console.log(JSON.stringify({args, home: process.env.CODEX_HOME ?? '', version: info.version}));
+  process.exit(Number(process.env.FIXTURE_EXIT ?? 0));
+}
 """)
     script.chmod(0o755)
     (stage / 'bin/codex').symlink_to('../lib/node_modules/@openai/codex/bin/codex.js')
@@ -106,7 +127,10 @@ def test_npm_repeat_preserves_preferences_credentials_and_instances(tmp_path):
         assert json.loads(probe.stdout) == {"args": ["hello world"], "home": str(home / ".codex-account-3"), "version": version}
         assert json.loads(saved.read_text()) == {"skip_hook_trust_confirmation": False, "other": 42}
         assert auth.read_text() == 'fixture credential'
-        assert config.read_text() == 'model = "existing"\n'
+        assert tomllib.loads(config.read_text()) == {
+            "model": "existing",
+            "agents": {"max_concurrent_threads_per_session": 64},
+        }
         assert not (home / "projects").exists()
     changed = subprocess.run([str(home / ".local/bin/setup-preferences"), "hook-trust", "skip"], env=env, capture_output=True, text=True)
     assert changed.returncode == 0, changed.stderr

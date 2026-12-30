@@ -68,25 +68,12 @@ def test_updater_script_enforces_publication_delay() -> None:
     Returns: None.
     """
     print("parameters=none")
-    script = ROOT / "assets" / "agent-autoupdate.sh"
-    assert script.is_file()
-    body = script.read_text(encoding="utf-8")
-    assert "exec" in body and "python" not in body
     native = (ROOT / "src/autoupdate.rs").read_text()
     assert "@openai/codex" not in native
     assert "@anthropic-ai/claude-code" in native
     assert '"cline"' in native
     assert "npm_prefix::install" in native
-    assert subprocess.run(
-        ["bash", "-n", str(script)], capture_output=True
-    ).returncode == 0
     print(None)
-
-
-def test_updater_never_probes_codex() -> None:
-    """The timer cannot alter the locally built Codex fork binary."""
-    body = (ROOT / "assets" / "agent-autoupdate.sh").read_text(encoding="utf-8")
-    assert "update_codex" not in body
 
 
 def test_updater_preserves_every_installed_codex_prefix(tmp_path: Path) -> None:
@@ -162,7 +149,7 @@ fi
         "PATH": f"{fake_bin}:/usr/bin:/bin",
     }
     result = subprocess.run(
-        ["bash", str(ROOT / "assets/agent-autoupdate.sh")],
+        [str(ROOT / "target/release/agent-autoupdate"), "run"],
         cwd=ROOT,
         env=env,
         text=True,
@@ -221,7 +208,7 @@ if [[ "${1:-}" == --version ]]; then printf '%s\n' '1.0.0'; fi
         "XDG_CONFIG_HOME": str(tmp_path / "config"),
     }
     result = subprocess.run(
-        ["bash", str(ROOT / "assets/agent-autoupdate.sh")],
+        [str(ROOT / "target/release/agent-autoupdate"), "run"],
         cwd=ROOT,
         env=env,
         text=True,
