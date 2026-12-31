@@ -48,14 +48,13 @@ pub(crate) const CLINE_PACKAGE_SPEC: &str = "cline@3.0.76";
 /// Official xAI Grok CLI installer URL. It is the only accepted value of
 /// GROK_INSTALL_URL; any other value is rejected (the pin fails closed).
 const GROK_INSTALL_URL: &str = "https://x.ai/cli/install.sh";
-/// sha256 of the https://x.ai/cli/install.sh script bytes this repo pins
-/// (script published on/before 2026-11-30). The downloaded script must match
-/// this digest exactly before it is executed.
+/// SHA-256 of the reviewed xAI installer script. Downloaded bytes must match
+/// this digest exactly before execution.
 const GROK_INSTALL_SCRIPT_SHA256: &str =
-    "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619";
+    "ccec6470ae378051141a8f4860b1a9d59c5b2d97950e94307bee1ab6759cd304";
 /// Pinned Grok CLI stable version passed as the installer script's version
-/// argument (`bash <file> 1.0.104`). Not env-overridable (the pin fails closed).
-const GROK_PINNED_VERSION: &str = "1.0.104";
+/// argument (`bash <file> 1.0.122`). Not env-overridable (the pin fails closed).
+const GROK_PINNED_VERSION: &str = "1.0.122";
 
 #[derive(Debug)]
 pub(crate) struct Settings {
@@ -735,9 +734,9 @@ mod tests {
         assert_eq!(GROK_INSTALL_URL, "https://x.ai/cli/install.sh");
         assert_eq!(
             GROK_INSTALL_SCRIPT_SHA256,
-            "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619"
+            "ccec6470ae378051141a8f4860b1a9d59c5b2d97950e94307bee1ab6759cd304"
         );
-        assert_eq!(GROK_PINNED_VERSION, "1.0.104");
+        assert_eq!(GROK_PINNED_VERSION, "1.0.122");
         println!("None");
     }
 }

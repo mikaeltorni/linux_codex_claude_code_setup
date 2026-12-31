@@ -30,7 +30,7 @@ def vendor_fixture(tmp_path):
     fixture_tarball = tmp_path / "opencode-linux-x64.tar.gz"
     subprocess.run(["tar", "-czf", str(fixture_tarball), "-C", str(payload), "opencode"], check=True)
     pinned_opencode_sha256 = "1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7"
-    grok_script_sha256 = "1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619"
+    grok_script_sha256 = "ccec6470ae378051141a8f4860b1a9d59c5b2d97950e94307bee1ab6759cd304"
     scripts = {
         "node": "#!/bin/bash\nprintf 'v22.0.0\\n'\n",
         "sha256sum": f'''#!/bin/bash
@@ -144,7 +144,7 @@ def test_vendor_install_detect_repeat_and_uninstall(tmp_path):
     assert saved["model"] == "opencode-go/glm-5.2" and saved["permission"] == "allow"
     assert (config / "auth.json").read_text() == "fixture private auth"
     calls = (home / "vendor-calls").read_text()
-    assert "install-script 1.0.104" in calls
+    assert "install-script 1.0.122" in calls
     assert "update --alpha" not in calls
     assert not (home / "projects").exists()
     print(None)
@@ -187,7 +187,7 @@ def test_grok_reinstall_keeps_the_acc_launcher(tmp_path):
         env=env, capture_output=True, text=True, check=True,
     )
     assert resolved.stdout.strip() == str(launcher)
-    assert (home / "vendor-calls").read_text().count("install-script 1.0.104\n") == 2
+    assert (home / "vendor-calls").read_text().count("install-script 1.0.122\n") == 2
     assert "update --alpha" not in (home / "vendor-calls").read_text()
     failed = invoke(home, dict(env, FAIL_GROK="1"), "install", "grok_cli")
     assert failed.returncode != 0
