@@ -8,7 +8,7 @@ Skill and plugin components fetch the [Programming Prompts source](https://githu
 
 Linux Codex and Claude Code Setup is a Linux CLI installer for developers who need isolated accounts, selectable Codex sources, and programming-prompts plugins.
 
-It installs and configures vendor CLIs on Linux, with optional Cline, Grok, opencode, and Mistral Vibe components. This repository is part of `installation_scripts`, which provides the wider setup framework.
+The main Linux CLI components are Codex, Claude Code, OpenCode, Antigravity, Mistral Vibe, and Grok. This repository is part of `installation_scripts`, which provides the wider setup framework.
 
 [![Last commit](https://img.shields.io/github/last-commit/mikaeltorni/linux_codex_claude_code_setup)](https://github.com/mikaeltorni/linux_codex_claude_code_setup/commits/master)
 [![Commit activity](https://img.shields.io/github/commit-activity/m/mikaeltorni/linux_codex_claude_code_setup)](https://github.com/mikaeltorni/linux_codex_claude_code_setup/graphs/commit-activity)
@@ -26,7 +26,7 @@ See the [installer architecture](docs/architecture.md) for a Mermaid diagram of 
 
 - Install Codex from the local `~/projects/codex` fork or OpenAI's npm package.
 - Install Claude Code and keep separate account launchers under the user's home.
-- Select Cline, Grok, opencode, local Qwen Codex, and OpenRouter Codex components.
+- Select OpenCode, Antigravity, Mistral Vibe, and Grok components, or add Cline, local Qwen Codex, and OpenRouter Codex.
 - Register selected `programming_prompts` plugins and per-skill defaults for Claude Code and Codex.
 - Use native Rust management commands for marketplaces, model catalogs, account instances, and history sync.
 
@@ -107,7 +107,7 @@ bash install.sh --barebones --codex-source npm --codex-instances 3 --claude-inst
 bash install.sh --barebones --help
 bash install.sh --list-components
 bash install.sh --default
-bash install.sh --select codex_cli,claude_code,cline_cli,grok_cli,opencode_cli,vibe_cli
+bash install.sh --select codex_cli,claude_code,opencode_cli,antigravity_cli,vibe_cli,grok_cli
 bash install.sh --select codex_cli,qwen_cli,openrouter_cli
 bash scripts/sync_codex_fork.sh
 ```
@@ -263,12 +263,9 @@ plugin-defaults --defaults default.json list
 plugin-defaults --defaults default.json validate ~/projects/programming_prompts
 ```
 
-The menu starts with a **CLIs** section containing Codex, Claude Code, Cline,
-Grok, local Codex (`qwen`), OpenRouter Codex (`openr`), and opencode. Local
-models and tracking-aware launchers belong to Agent Command Center, not this
-CLI installer.
-The core is intentionally minimal — each CLI installs and runs on its own —
-and everything else is optional:
+The **CLIs** section includes the six main tools and optional Cline, local
+Codex (`qwen`), and OpenRouter Codex (`openr`). Agent Command Center owns
+tracking-aware launchers. Select the CLI components you want to install.
 
 - `codex_cli` / `claude_code` / `cline_cli` — install each CLI. Selecting just
   one is enough. Claude Code is always installed and updated through the target
@@ -299,18 +296,17 @@ and everything else is optional:
   `~/.codex-openrouter` using the same managed runtime as main
   `codex`, and puts a plain `openr` launcher on `PATH`. Tracking-aware `oa`
   belongs to Agent Command Center.
-- `grok_cli` — runs xAI's official `https://x.ai/cli/install.sh` installer,
-  then promotes the binary to Grok's **alpha** release channel (`grok update
-  --alpha`) so clean installs track pre-stable builds. It updates the native
-  CLI in `~/.grok/bin` and links the public command in `~/.local/bin`. A
-  reinstall keeps an existing Agent Command Center Grok wrapper in place.
-  Override
-  `GROK_INSTALL_URL`, `GROK_COMMAND`, `GROK_HOME`, `GROK_CHANNEL` (`alpha` or
-  `stable`, default `alpha`), `GROK_VERSION` (pin a specific build, e.g.
-  `0.2.92`), or `GROK_API_KEY_ENV`; set `GROK_MODEL_NAME`, `GROK_MODEL_ID`, and
-  `GROK_MODEL_BASE_URL` together to merge a custom model without replacing
-  unrelated `~/.grok/config.toml` settings. Authentication uses the environment
-  variable named by `GROK_API_KEY_ENV` (default `XAI_API_KEY`).
+- `grok_cli` verifies the SHA-256 of xAI's official installer before running
+  it with the pinned stable release, Grok 1.0.122. It updates the native CLI
+  in `~/.grok/bin` and links the public command in `~/.local/bin`. A reinstall
+  keeps an existing Agent Command Center Grok wrapper in place. The
+  component requires the official `GROK_INSTALL_URL`, the stable
+  `GROK_CHANNEL`, and an unset or empty `GROK_VERSION`. Set `GROK_COMMAND`
+  or `GROK_HOME` to change the command name or Grok directory. To merge a
+  custom model while preserving other settings in `~/.grok/config.toml`, set
+  `GROK_MODEL_NAME`, `GROK_MODEL_ID`, and `GROK_MODEL_BASE_URL` together.
+  `GROK_API_KEY_ENV` names the variable used for the custom model's API key
+  and defaults to `XAI_API_KEY`.
 - `opencode_cli` verifies the pinned GitHub release against its SHA-256 digest
   and atomically replaces the executable under `~/.opencode/bin`. Running
   processes keep their existing binary. New launches use the verified version
